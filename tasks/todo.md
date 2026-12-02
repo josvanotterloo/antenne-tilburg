@@ -285,7 +285,12 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1179 tests as of
+Done — Vitest runner + `run-tests` skill in place; 1351 tests as of
+`feature/admin-add-product-landing` (+7 net over the 1344-test `master`
+baseline: admin index redirect, new-product-page default-productType
+found/missing cases, and `ProductForm` create-mode confirmation/reset/
+focus/stale-banner-clearing cases. See
+`docs/features/admin-add-product-landing.md`), 2026-12-02. 1179 tests as of
 `feature/observability-logging` (+54 net: structured logging groundwork —
 `proxy.test.ts`, `lib/log/{events,log,context,redact}.test.ts`, plus new
 logging-behavior cases added to `lib/authorize.test.ts`,
