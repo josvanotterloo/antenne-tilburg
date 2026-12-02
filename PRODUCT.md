@@ -45,7 +45,7 @@ from the curation and the records, not from decoration.
 - **Generic SaaS / startup marketing.** No gradient hero, no feature-card grid, no
   tiny tracked-uppercase eyebrow above every section, no rounded-corner template.
 - **The cream / sand / paper warm-neutral AI default.** This site is black. Warmth,
-  where it exists, is carried by cover art and copy, never a beige body background.
+  where it exists, is carried by blog imagery and copy, never a beige body background.
 - **Big-box retail marketplace.** Not a soulless product grid with star ratings and
   badges everywhere. This is a curated shop, not Bol or Amazon.
 - **Sterile, brandless minimalism.** Minimal, yes — but not anonymous. The black +
@@ -58,8 +58,8 @@ from the curation and the records, not from decoration.
 2. **Honor the transmission.** Preserve the heritage — pure-black canvas, monospace
    voice, the antenna and genre-static motifs. Modernize the craft, don't sanitize
    the character.
-3. **The records bring the color.** The interface is monochrome by doctrine; cover
-   art and event imagery supply all the vibrancy.
+3. **The blog brings the color.** The interface is monochrome by doctrine; blog post
+   imagery supplies all the vibrancy.
 4. **Catalog-true.** Data-forward and precise — artist, title, label, catalog
    number, price, condition. Respect how a collector actually reads a shelf.
 5. **Legible on a phone at a gig.** Performance, contrast, and reduced-motion are

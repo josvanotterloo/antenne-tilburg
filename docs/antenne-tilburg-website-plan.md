@@ -40,6 +40,9 @@ Separately managed lists, each with their own CRUD (add, rename, delete — with
 
 **Product management (vinyl records)**
 - Fields: title, artist, catalog number, label (→ managed list), genre (→ managed list, exactly one per product), product type (→ managed list), condition (new/second-hand), price, description, cover image, stock status, created_at, updated_at
+  > **Note (2026-12-02):** the `cover image` field above was removed —
+  > product cover images are not supported. See
+  > `docs/features/remove-product-cover-image.md`.
 - **Genre model:** each product has exactly one genre — a single foreign key, not many-to-many tags. Rationale: Antenne sells electronic music, and single-genre filing matches how the shop owner thinks about and files stock.
 - "Just In" badge automatically shown on public stock page for products added within the last 30 days (based on created_at, no manual toggle needed)
 - CRUD: add, edit, delete, mark sold/out of stock

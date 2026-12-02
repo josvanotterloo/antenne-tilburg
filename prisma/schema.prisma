@@ -168,7 +168,6 @@ model Product {
   condition         Condition
   price             Decimal         @db.Decimal(10, 2)
   description       String?
-  coverImage        String?
   quantity          Int             @default(0)
   // Derived from quantity (> 0) and kept in sync by lib/stock.ts on every
   // transaction. Defaults false to match quantity's 0 default — a brand-new

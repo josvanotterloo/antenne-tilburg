@@ -36,7 +36,6 @@ const PRODUCT = {
   condition: "NEW" as const,
   price: "24.99",
   description: "Deep dub techno.",
-  coverImage: "/uploads/existing-cover.webp",
   quantity: 4,
   isVariousArtists: false,
   contents: null,
@@ -326,59 +325,6 @@ describe("ProductForm", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("clears a stale cover-image upload error once a later save succeeds", async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url === "/api/admin/uploads") {
-        return new Response(JSON.stringify({ error: "Upload failed" }), { status: 500 });
-      }
-      if (url.startsWith("/api/admin/artists")) {
-        return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
-      }
-      if (url.startsWith("/api/admin/labels")) {
-        return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
-      }
-      if (url.startsWith("/api/admin/genres")) {
-        return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
-      }
-      if (url.startsWith("/api/admin/product-types")) {
-        return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
-      }
-      if (url === "/api/admin/products" && (init as RequestInit).method === "POST") {
-        return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
-      }
-      return new Response(JSON.stringify([]));
-    });
-
-    render(<ProductForm locale="NL" />);
-
-    const file = new File([new Uint8Array(8)], "cover.png", { type: "image/png" });
-    await user.upload(screen.getByLabelText(/omslagafbeelding/i), file);
-    await screen.findByRole("alert");
-
-    await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
-    await user.click(await screen.findByRole("option", { name: "Vril" }));
-    await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
-    await user.click(screen.getByRole("combobox", { name: /label/i }));
-    await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
-    await user.click(screen.getByRole("combobox", { name: /genre/i }));
-    await user.click(await screen.findByRole("option", { name: "Techno" }));
-    await user.click(screen.getByRole("combobox", { name: /formaat/i }));
-    await user.click(await screen.findByRole("option", { name: "LP" }));
-    await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
-    await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
-
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/products",
-        expect.objectContaining({ method: "POST" }),
-      ),
-    );
-    await screen.findByRole("status");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
   it("a failed create leaves the entered data in place, shows no confirmation, and only disables Save while the request is pending", async () => {
     const user = userEvent.setup();
     let rejectCreate: (reason: unknown) => void;
@@ -450,45 +396,6 @@ describe("ProductForm", () => {
     expect(container.querySelectorAll("form")).toHaveLength(1);
   });
 
-  it("renders a cover image upload field, without a preview on a new product", () => {
-    render(<ProductForm locale="NL" />);
-    expect(screen.getByLabelText(/omslagafbeelding/i)).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: /cover image/i })).toBeNull();
-  });
-
-  it("shows the existing cover image preview when editing", () => {
-    render(<ProductForm product={PRODUCT} locale="NL" />);
-    expect(screen.getByRole("img", { name: /cover image/i })).toHaveAttribute(
-      "src",
-      "/uploads/existing-cover.webp",
-    );
-  });
-
-  it("uploads a picked file and previews the returned URL", async () => {
-    const user = userEvent.setup();
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify({ url: "/uploads/new-cover.webp" }), {
-          status: 201,
-        }),
-      );
-
-    render(<ProductForm locale="NL" />);
-    const file = new File([new Uint8Array(8)], "cover.png", {
-      type: "image/png",
-    });
-    await user.upload(screen.getByLabelText(/omslagafbeelding/i), file);
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/admin/uploads",
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(
-      await screen.findByRole("img", { name: /cover image/i }),
-    ).toHaveAttribute("src", "/uploads/new-cover.webp");
-  });
-
   it("submits valid data and returns to the catalog", async () => {
     const user = userEvent.setup();
     const fetchMock = vi
@@ -515,7 +422,6 @@ describe("ProductForm", () => {
       productTypeId: "t1",
       condition: "NEW",
       price: "24.99",
-      coverImage: "/uploads/existing-cover.webp",
     });
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/catalog"));
   });

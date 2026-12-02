@@ -106,9 +106,9 @@ inherits the current antenne-tilburg.nl directly (black background, monospace ty
 the antenna logo, the genre word-cloud) and modernizes its craft without sanitizing
 its character.
 
-The system is monochrome by doctrine. Colour is not a design element here — it is
-delivered by record covers and event imagery placed *into* the black. The interface
-gets exactly one hue, used sparingly, so that a sleeve photo detonates against it.
+Colour is not a design element here. It comes from blog post photography placed into
+the black. The interface gets exactly one hue, used sparingly, so that a photo stands
+out against it.
 Density is editorial-sparse in the marketing surfaces (home, about, visit) and
 catalog-dense in the stock surfaces (the arrivals table), and that shift is
 deliberate: a collector reads a shelf differently than they read a story.
@@ -159,12 +159,12 @@ A monochrome ramp from pure black to bone, cut once by a muted-indigo signal.
 
 ### Named Rules
 **The One Signal Rule.** Signal appears on ≤10% of any screen. It is the only
-hue in the interface. If a second colour is creeping in that isn't a record cover or
-event photo, delete it.
+hue in the interface. If a second colour is creeping in that isn't a blog post photo,
+delete it.
 
-**The Records Bring the Colour Rule.** The interface is monochrome on purpose. All
-vibrancy comes from imagery placed into the black. Never tint a surface, badge, or
-heading "to add warmth."
+**The Blog Brings the Colour Rule.** The interface is monochrome on purpose. All
+vibrancy comes from blog post photography placed into the black. Never tint a
+surface, badge, or heading "to add warmth."
 
 ## 3. Typography
 
@@ -269,14 +269,14 @@ never place essential information only in the static field.
 The catalog voice made literal, inherited from the old site: a monospace table —
 Type · Artist · Title · Label · Price · condition — Ink data on Canvas, alternating
 Surface rows, hairline column rhythm, links in Signal. On mobile it reflows to
-stacked rows (cover thumbnail + mono metadata block), never a horizontally-scrolling
+stacked rows (mono metadata block), never a horizontally-scrolling
 table. "Just In" items carry the Signal badge.
 
 ## 6. Do's and Don'ts
 
 ### Do:
-- **Do** keep the canvas pure black (`#0A0B0D`) on every public page; let record
-  covers be the only source of colour.
+- **Do** keep the canvas pure black (`#0A0B0D`) on every public page; let the Signal
+  accent and blog post photography be the only source of colour.
 - **Do** set all data — prices, catalog numbers, labels, dates, opening hours, nav —
   in JetBrains Mono, and all prose/headlines in Space Grotesk (the Machine-Voice
   Rule).
@@ -296,7 +296,7 @@ table. "Just In" items carry the Signal badge.
 - **Don't** make it a big-box retail marketplace grid with star ratings and badges
   on every product.
 - **Don't** add a second interface hue, tint surfaces "for warmth," or use gradient
-  text — the interface is monochrome (the One Signal / Records Bring the Colour
+  text — the interface is monochrome (the One Signal / Blog Brings the Colour
   Rules).
 - **Don't** use `border-left`/`border-right` colour stripes, glassmorphism, or
   drop-shadows to fake depth on black.

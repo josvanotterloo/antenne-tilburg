@@ -79,8 +79,6 @@
   "productForm.quantityHintCreate": "0 hides the product from the shop until stock is added.",
   "productForm.catalogNumber": "Catalog number",
   "productForm.description": "Description",
-  "productForm.coverImage": "Cover image",
-  "productForm.coverHint": "JPG/PNG/WebP/GIF · max 5 MB · not shown on the public site yet",
   "productForm.uploading": "Uploading…",
   "productForm.adjustStock": "Adjust stock",
   "productForm.saveAdjustment": "Save adjustment",

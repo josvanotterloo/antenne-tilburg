@@ -32,7 +32,6 @@ export interface ProductFormValues {
   condition: "NEW" | "SECONDHAND";
   price: string;
   description: string | null;
-  coverImage: string | null;
   quantity: number;
   isVariousArtists: boolean;
   contents: string | null;
@@ -76,7 +75,6 @@ function createDefaults(defaultProductType: ComboboxOption | null | undefined) {
     condition: "NEW" as const,
     price: "",
     description: "",
-    coverImage: "",
     // Default 1 on create (spec-admin-stock-artist.md A1) — a brand-new
     // product should be visible by default; 0 is an explicit, adjustable
     // choice for "coming soon".
@@ -114,7 +112,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   );
   const [price, setPrice] = useState(product?.price ?? defaults.price);
   const [description, setDescription] = useState(product?.description ?? defaults.description);
-  const [coverImage, setCoverImage] = useState(product?.coverImage ?? defaults.coverImage);
   const [quantity, setQuantity] = useState(product?.quantity ?? defaults.quantity);
   const [isVariousArtists, setIsVariousArtists] = useState(
     product?.isVariousArtists ?? defaults.isVariousArtists,
@@ -136,7 +133,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     setCondition(defaults.condition);
     setPrice(defaults.price);
     setDescription(defaults.description);
-    setCoverImage(defaults.coverImage);
     setQuantity(defaults.quantity);
     setIsVariousArtists(defaults.isVariousArtists);
     setContents(defaults.contents);
@@ -155,28 +151,10 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   const submit = useAsyncAction();
   const sell = useAsyncAction();
   const plusOne = useAsyncAction();
-  const upload = useAsyncAction();
   const submitting = submit.pending;
   const selling = sell.pending;
   const addingOne = plusOne.pending;
-  const uploading = upload.pending;
-  const error = submit.error ?? sell.error ?? plusOne.error ?? upload.error;
-
-  // Same upload contract as blog post images: POST the file, store the URL.
-  function handleCoverUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = ""; // allow re-picking the same file
-    if (!file) return;
-    upload.run(async () => {
-      const form = new FormData();
-      form.set("file", file);
-      const { url } = await apiSend<{ url: string }>("/api/admin/uploads", {
-        method: "POST",
-        body: form,
-      });
-      setCoverImage(url);
-    });
-  }
+  const error = submit.error ?? sell.error ?? plusOne.error;
 
   // Quick "sold one" on the edit page. Syncs the quantity input from the route's
   // authoritative result so a later Save can't overwrite the decrement.
@@ -218,12 +196,10 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     submit.run(async () => {
-      // Clears banners left over from an earlier, unrelated action before
+      // Clears a banner left over from an earlier, unrelated action before
       // showing this attempt's own outcome — otherwise a stale success
-      // confirmation can sit next to a fresh error (or vice versa: a stale
-      // upload failure next to a fresh success).
+      // confirmation can sit next to a fresh error.
       setJustAdded(null);
-      upload.setError(null);
 
       const body = {
         artistIds: artists.map((a) => a.id),
@@ -236,7 +212,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         condition,
         price,
         description,
-        coverImage,
         isVariousArtists,
         contents,
         ...(product ? {} : { quantity }),
@@ -520,42 +495,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
           rows={3}
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
         />
-      </Field>
-
-      <Field label={t("productForm.coverImage", locale)} htmlFor="cover-image" className="md:col-span-2">
-        {coverImage && (
-          // Plain <img>: local admin preview of an /uploads file with arbitrary
-          // dimensions; next/image optimization buys nothing here.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={coverImage}
-            alt="Cover image preview"
-            className="max-h-40 rounded border border-admin-hairline"
-          />
-        )}
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <input
-            id="cover-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={handleCoverUpload}
-            disabled={uploading}
-            className="text-sm text-admin-ink-muted"
-          />
-          {uploading && (
-            <span className="text-admin-ink-muted">{t("productForm.uploading", locale)}</span>
-          )}
-          {coverImage && !uploading && (
-            <button
-              type="button"
-              onClick={() => setCoverImage("")}
-              className="rounded border border-admin-hairline px-2 py-1 text-xs hover:bg-admin-raised"
-            >
-              {t("common.remove", locale)}
-            </button>
-          )}
-        </div>
-        <p className="text-xs text-admin-ink-muted">{t("productForm.coverHint", locale)}</p>
       </Field>
 
       {justAdded && (

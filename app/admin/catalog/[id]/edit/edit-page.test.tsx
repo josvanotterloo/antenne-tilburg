@@ -31,7 +31,6 @@ const PRODUCT = {
   condition: "NEW",
   price: "24.99",
   description: null,
-  coverImage: null,
   quantity: 4,
 };
 

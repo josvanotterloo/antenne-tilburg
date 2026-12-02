@@ -29,7 +29,6 @@ const PRODUCT = {
   price: "24.99",
   condition: "NEW",
   inStock: true,
-  coverImage: null,
   description: "Hypnotic dub-techno LP.",
   quantity: 1,
   createdAt: new Date(),

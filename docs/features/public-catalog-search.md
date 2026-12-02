@@ -65,6 +65,7 @@ brings the same shared query logic to `/admin/catalog`.
 ## Known gaps / not done
 - Detail page issues two identical `findUnique` queries (metadata + body);
   minor, not wrapped in `React.cache()` to avoid cross-test memoization.
-- No cover-image rendering yet (schema has `coverImage`, UI omits it).
+- No cover-image rendering for products — the field was removed
+  (`docs/features/remove-product-cover-image.md`).
 - FTS is unranked (results ordered by the chosen sort, not relevance) — by
   design, since sorts are date/artist/label.

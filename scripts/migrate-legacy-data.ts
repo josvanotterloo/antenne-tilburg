@@ -264,7 +264,6 @@ interface ProductToCreate {
     inStock: boolean;
     condition: "NEW" | "SECONDHAND";
     description: string | null;
-    coverImage: string | null;
     createdAt: Date;
     updatedAt: Date;
     labelId: string;
@@ -423,7 +422,6 @@ async function importProducts(
     const price = String(num(row.price));
     const condition = str(row.nsh) === "S" ? ("SECONDHAND" as const) : ("NEW" as const);
     const catalogNumber = str(row.labelcode).trim() || null;
-    const coverImage = str(row.image).trim() || null;
     const description = str(row.description).trim() || null;
 
     const key = productDedupKey({ title, primaryArtistName, labelId, catalogNumber });
@@ -454,7 +452,6 @@ async function importProducts(
         inStock: quantity > 0,
         condition,
         description,
-        coverImage,
         createdAt,
         updatedAt,
         labelId,

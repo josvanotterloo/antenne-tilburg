@@ -79,8 +79,6 @@
   "productForm.quantityHintCreate": "0 verbergt het product in de winkel totdat er voorraad is toegevoegd.",
   "productForm.catalogNumber": "Catalogusnummer",
   "productForm.description": "Beschrijving",
-  "productForm.coverImage": "Omslagafbeelding",
-  "productForm.coverHint": "JPG/PNG/WebP/GIF · max 5 MB · nog niet zichtbaar op de website",
   "productForm.uploading": "Uploaden…",
   "productForm.adjustStock": "Voorraad aanpassen",
   "productForm.saveAdjustment": "Aanpassing opslaan",

@@ -12,7 +12,6 @@ export interface ProductInput {
   condition: "NEW" | "SECONDHAND";
   price: string;
   description: string | null;
-  coverImage: string | null;
   // Various Artists / compilation flag. When true, artistIds is empty here —
   // the route resolves the real link server-side (see
   // lib/resolve-artists.ts's resolveVariousArtists) — and contents carries
@@ -129,7 +128,6 @@ export function parseProductInput(body: unknown): ParseResult {
       condition: b.condition,
       price: String(price),
       description: str(b.description) || null,
-      coverImage: str(b.coverImage) || null,
       isVariousArtists,
       contents: isVariousArtists ? str(b.contents) || null : null,
       quantity,
@@ -156,7 +154,6 @@ export function toProductData(
     condition: data.condition,
     price: data.price,
     description: data.description,
-    coverImage: data.coverImage,
     isVariousArtists: data.isVariousArtists,
     contents: data.contents,
     label: { connect: { id: data.labelId } },

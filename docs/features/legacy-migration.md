@@ -206,6 +206,11 @@ code, not by trusting the spec:
   used (via the join described above) to populate `Post.coverImage`. The
   actual image files themselves aren't copied by this script — see
   "Verification" below.
+- The legacy `image` column on the product row — intentionally not
+  mapped. Product cover images are not supported; see
+  `docs/features/remove-product-cover-image.md`. The legacy dump still
+  holds the filenames, so nothing is lost for good if this is ever
+  revisited.
 
 ## Verification steps (after a real run)
 
@@ -225,10 +230,14 @@ code, not by trusting the spec:
    happen if a product's entire legacy stock_txn history failed FK
    resolution) — run it after this import to give those an opening-balance
    transaction.
-5. Cover images (`Product.coverImage`, `Post.coverImage`) are migrated as
-   **filenames only** — the actual image files need to be copied from the
-   legacy system's upload directory into this app's `public/uploads`
-   separately; nothing renders until that happens.
+5. Blog cover images (`Post.coverImage`) are migrated as **filenames
+   only** — the actual image files need to be copied from the legacy
+   system's upload directory into this app's `public/uploads` separately;
+   nothing renders until that happens. Product cover images are
+   intentionally **not** migrated — `Product.coverImage` no longer exists
+   in the schema (see `docs/features/remove-product-cover-image.md`); the
+   legacy dump still has the old filenames, so nothing is lost if this is
+   ever revisited.
 6. Added to `tasks/todo.md`: verify product count, artist count, and label
    count against the old system directly (not just internal consistency).
 

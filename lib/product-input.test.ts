@@ -34,22 +34,6 @@ describe("parseProductInput", () => {
     });
   });
 
-  it("accepts a coverImage URL, trims it, and nullifies it when blank or absent", () => {
-    const withImage = parseProductInput({
-      ...VALID,
-      coverImage: "  /uploads/cover.webp  ",
-    });
-    expect(withImage.ok && withImage.data.coverImage).toBe(
-      "/uploads/cover.webp",
-    );
-
-    const blank = parseProductInput({ ...VALID, coverImage: "" });
-    expect(blank.ok && blank.data.coverImage).toBeNull();
-
-    const absent = parseProductInput(VALID);
-    expect(absent.ok && absent.data.coverImage).toBeNull();
-  });
-
   it("nullifies blank optionals", () => {
     const result = parseProductInput({
       ...VALID,
@@ -235,7 +219,6 @@ describe("toProductData — no longer touches quantity/inStock", () => {
     condition: "NEW" as const,
     price: "10",
     description: null,
-    coverImage: null,
     isVariousArtists: false,
     contents: null,
     quantity: 1,
@@ -254,14 +237,6 @@ describe("toProductData — no longer touches quantity/inStock", () => {
     const data = toProductData(base, { primaryArtistName: "Vril", mode: "create" });
     expect(data).not.toHaveProperty("quantity");
     expect(data).not.toHaveProperty("inStock");
-  });
-
-  it("passes coverImage through to the stored data", () => {
-    const data = toProductData(
-      { ...base, coverImage: "/uploads/cover.webp" },
-      { primaryArtistName: "Vril", mode: "create" },
-    );
-    expect(data.coverImage).toBe("/uploads/cover.webp");
   });
 
   it("sets primaryArtistName and creates ordered ProductArtist links on create (no deleteMany)", () => {
