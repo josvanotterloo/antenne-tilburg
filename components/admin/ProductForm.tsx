@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { AdminLocale } from "@prisma/client";
 
 import { apiSend } from "@/lib/api-client";
@@ -40,9 +41,22 @@ export interface ProductFormValues {
 interface ProductFormProps {
   product?: ProductFormValues;
   locale: AdminLocale;
+  // Create mode only — prefills (and resets back to) this product type
+  // after each save, so "12"" doesn't have to be picked by hand every time.
+  // Ignored when editing an existing product.
+  defaultProductType?: ComboboxOption | null;
 }
 
-export function ProductForm({ product, locale }: ProductFormProps) {
+// Confirmation shown above the form after a create-mode save — the admin
+// stays on this page (see NewProductPage), so this is the only feedback
+// that the save actually happened.
+interface JustAdded {
+  id: string;
+  artist: string;
+  title: string;
+}
+
+export function ProductForm({ product, locale, defaultProductType }: ProductFormProps) {
   const router = useRouter();
 
   const [artists, setArtists] = useState<ComboboxOption[]>(
@@ -59,7 +73,7 @@ export function ProductForm({ product, locale }: ProductFormProps) {
     product?.genres ?? [],
   );
   const [productType, setProductType] = useState<ComboboxOption | null>(
-    product?.productType ?? null,
+    product?.productType ?? defaultProductType ?? null,
   );
   const [supplier, setSupplier] = useState<ComboboxOption | null>(
     product?.supplier ?? null,
@@ -78,6 +92,35 @@ export function ProductForm({ product, locale }: ProductFormProps) {
     product?.isVariousArtists ?? false,
   );
   const [contents, setContents] = useState(product?.contents ?? "");
+  const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
+
+  // Returns the create form to the same state a fresh mount starts in, so
+  // the admin can add the next product without re-picking the common
+  // defaults. Only ever called in create mode.
+  function resetToDefaults() {
+    setArtists([]);
+    setTitle("");
+    setCatalogNumber("");
+    setLabel(null);
+    setGenres([]);
+    setProductType(defaultProductType ?? null);
+    setSupplier(null);
+    setCondition("NEW");
+    setPrice("");
+    setDescription("");
+    setCoverImage("");
+    setQuantity(1);
+    setIsVariousArtists(false);
+    setContents("");
+  }
+
+  // Runs after the reset above has committed, so the field actually exists
+  // (not hidden behind the Various Artists checkbox) and can take focus.
+  useEffect(() => {
+    if (justAdded) {
+      document.getElementById("artists")?.focus();
+    }
+  }, [justAdded]);
 
   // Independent actions: saving the product and each quick stock op track
   // their own pending/error so none disables another's button.
@@ -147,31 +190,44 @@ export function ProductForm({ product, locale }: ProductFormProps) {
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     submit.run(async () => {
-      await apiSend(
-        product ? `/api/admin/products/${product.id}` : "/api/admin/products",
-        {
-          method: product ? "PATCH" : "POST",
+      const body = {
+        artistIds: artists.map((a) => a.id),
+        title,
+        catalogNumber,
+        labelId: label?.id ?? null,
+        genreIds: genres.map((g) => g.id),
+        productTypeId: productType?.id ?? null,
+        supplierId: supplier?.id ?? null,
+        condition,
+        price,
+        description,
+        coverImage,
+        isVariousArtists,
+        contents,
+        ...(product ? {} : { quantity }),
+      };
+
+      if (product) {
+        await apiSend(`/api/admin/products/${product.id}`, {
+          method: "PATCH",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            artistIds: artists.map((a) => a.id),
-            title,
-            catalogNumber,
-            labelId: label?.id ?? null,
-            genreIds: genres.map((g) => g.id),
-            productTypeId: productType?.id ?? null,
-            supplierId: supplier?.id ?? null,
-            condition,
-            price,
-            description,
-            coverImage,
-            isVariousArtists,
-            contents,
-            ...(product ? {} : { quantity }),
-          }),
-        },
-      );
-      router.push("/admin/catalog");
-      router.refresh();
+          body: JSON.stringify(body),
+        });
+        router.push("/admin/catalog");
+        router.refresh();
+        return;
+      }
+
+      const created = await apiSend<{ id: string }>("/api/admin/products", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const artistDisplay = isVariousArtists
+        ? t("productForm.variousArtists", locale)
+        : artists.map((a) => a.name).join(" / ");
+      setJustAdded({ id: created.id, artist: artistDisplay, title });
+      resetToDefaults();
     });
   }
 
@@ -466,6 +522,15 @@ export function ProductForm({ product, locale }: ProductFormProps) {
         </div>
         <p className="text-xs text-admin-ink-muted">{t("productForm.coverHint", locale)}</p>
       </Field>
+
+      {justAdded && (
+        <p role="status" className="text-sm md:col-span-2">
+          {t("products.added", locale)}: <strong>{justAdded.artist} — {justAdded.title}</strong>.{" "}
+          <Link href={`/admin/catalog/${justAdded.id}/edit`} className="underline">
+            {t("common.edit", locale)}
+          </Link>
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-red-400 md:col-span-2">

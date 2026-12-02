@@ -7,6 +7,20 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, refresh }),
 }));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+  } & Record<string, unknown>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 import { ProductForm } from "@/components/admin/ProductForm";
 
@@ -191,6 +205,130 @@ describe("ProductForm", () => {
         expect.objectContaining({ body: expect.stringContaining('"quantity":3') }),
       ),
     );
+  });
+
+  it("after creating a product, stays on the page, shows a confirmation with an edit link, resets every field to its defaults, and focuses the artists field", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/admin/artists")) {
+        return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+      }
+      if (url.startsWith("/api/admin/labels")) {
+        return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+      }
+      if (url.startsWith("/api/admin/genres")) {
+        return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+      }
+      if (url.startsWith("/api/admin/product-types")) {
+        return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+      }
+      if (url === "/api/admin/products") {
+        return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
+      }
+      return new Response(JSON.stringify([]));
+    });
+
+    render(
+      <ProductForm locale="NL" defaultProductType={{ id: "t2", name: '12"' }} />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+    await user.click(await screen.findByRole("option", { name: "Vril" }));
+    await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+    await user.click(screen.getByRole("combobox", { name: /label/i }));
+    await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+    await user.click(screen.getByRole("combobox", { name: /genre/i }));
+    await user.click(await screen.findByRole("option", { name: "Techno" }));
+    await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+    await user.click(await screen.findByRole("option", { name: "LP" }));
+    await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+    await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/products",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(push).not.toHaveBeenCalled();
+
+    const confirmation = await screen.findByRole("status");
+    expect(confirmation).toHaveTextContent("Vril");
+    expect(confirmation).toHaveTextContent("Torus");
+    expect(screen.getByRole("link", { name: /bewerken/i })).toHaveAttribute(
+      "href",
+      "/admin/catalog/p99/edit",
+    );
+
+    expect(screen.getByRole("textbox", { name: /titel/i })).toHaveValue("");
+    expect(screen.getByRole("spinbutton", { name: /aantal/i })).toHaveValue(1);
+    expect(screen.getByRole("combobox", { name: /formaat/i })).toHaveValue('12"');
+    expect(screen.queryByRole("button", { name: "Verwijder Vril" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Verwijder Techno" })).toBeNull();
+    expect(
+      screen.getByRole("checkbox", { name: /diverse artiesten/i }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("combobox", { name: /artiesten/i })).toHaveFocus();
+  });
+
+  it("a failed create leaves the entered data in place, shows no confirmation, and only disables Save while the request is pending", async () => {
+    const user = userEvent.setup();
+    let rejectCreate: (reason: unknown) => void;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/admin/artists")) {
+        return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+      }
+      if (url.startsWith("/api/admin/labels")) {
+        return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+      }
+      if (url.startsWith("/api/admin/genres")) {
+        return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+      }
+      if (url.startsWith("/api/admin/product-types")) {
+        return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+      }
+      if (url === "/api/admin/products") {
+        return new Promise((_resolve, reject) => {
+          rejectCreate = reject;
+        });
+      }
+      return new Response(JSON.stringify([]));
+    });
+
+    render(<ProductForm locale="NL" />);
+
+    await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+    await user.click(await screen.findByRole("option", { name: "Vril" }));
+    await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+    await user.click(screen.getByRole("combobox", { name: /label/i }));
+    await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+    await user.click(screen.getByRole("combobox", { name: /genre/i }));
+    await user.click(await screen.findByRole("option", { name: "Techno" }));
+    await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+    await user.click(await screen.findByRole("option", { name: "LP" }));
+    await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+    const saveButton = screen.getByRole("button", { name: /product toevoegen/i });
+    await user.click(saveButton);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/products",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(saveButton).toBeDisabled();
+
+    rejectCreate!(new Error("network down"));
+
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    expect(screen.getByRole("textbox", { name: /titel/i })).toHaveValue("Torus");
+    expect(screen.getByRole("button", { name: "Verwijder Vril" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(push).not.toHaveBeenCalled();
   });
 
   // Regression: AdjustStockForm previously rendered its own <form>, nested
