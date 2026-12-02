@@ -30,4 +30,15 @@ describe("NewProductPage", () => {
       '12"',
     );
   });
+
+  it("leaves the product type unpicked if the 12\" reference row is missing", async () => {
+    vi.mocked(db.productType.findUnique).mockResolvedValue(null);
+
+    const ui = await NewProductPage();
+    render(ui);
+
+    expect(screen.getByRole("combobox", { name: /formaat/i })).toHaveValue(
+      "",
+    );
+  });
 });

@@ -273,6 +273,112 @@ describe("ProductForm", () => {
     expect(screen.getByRole("combobox", { name: /artiesten/i })).toHaveFocus();
   });
 
+  it("a failed create after a successful one clears the stale confirmation instead of showing both", async () => {
+    const user = userEvent.setup();
+    let postCalls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/admin/artists")) {
+        return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+      }
+      if (url.startsWith("/api/admin/labels")) {
+        return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+      }
+      if (url.startsWith("/api/admin/genres")) {
+        return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+      }
+      if (url.startsWith("/api/admin/product-types")) {
+        return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+      }
+      if (url === "/api/admin/products" && (init as RequestInit).method === "POST") {
+        postCalls += 1;
+        if (postCalls === 1) {
+          return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
+        }
+        return new Response(JSON.stringify({ error: "Boom" }), { status: 500 });
+      }
+      return new Response(JSON.stringify([]));
+    });
+
+    render(<ProductForm locale="NL" />);
+
+    async function fillAndSubmit() {
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+    }
+
+    await fillAndSubmit();
+    await screen.findByRole("status");
+
+    await fillAndSubmit();
+
+    await waitFor(() => expect(postCalls).toBe(2));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("clears a stale cover-image upload error once a later save succeeds", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/admin/uploads") {
+        return new Response(JSON.stringify({ error: "Upload failed" }), { status: 500 });
+      }
+      if (url.startsWith("/api/admin/artists")) {
+        return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+      }
+      if (url.startsWith("/api/admin/labels")) {
+        return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+      }
+      if (url.startsWith("/api/admin/genres")) {
+        return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+      }
+      if (url.startsWith("/api/admin/product-types")) {
+        return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+      }
+      if (url === "/api/admin/products" && (init as RequestInit).method === "POST") {
+        return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
+      }
+      return new Response(JSON.stringify([]));
+    });
+
+    render(<ProductForm locale="NL" />);
+
+    const file = new File([new Uint8Array(8)], "cover.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText(/omslagafbeelding/i), file);
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+    await user.click(await screen.findByRole("option", { name: "Vril" }));
+    await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+    await user.click(screen.getByRole("combobox", { name: /label/i }));
+    await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+    await user.click(screen.getByRole("combobox", { name: /genre/i }));
+    await user.click(await screen.findByRole("option", { name: "Techno" }));
+    await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+    await user.click(await screen.findByRole("option", { name: "LP" }));
+    await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+    await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/products",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    await screen.findByRole("status");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("a failed create leaves the entered data in place, shows no confirmation, and only disables Save while the request is pending", async () => {
     const user = userEvent.setup();
     let rejectCreate: (reason: unknown) => void;

@@ -56,69 +56,97 @@ interface JustAdded {
   title: string;
 }
 
+// id of the Artists field (set on MultiCombobox below) — shared with the
+// post-save focus call so the two can't drift apart under a rename.
+const ARTISTS_FIELD_ID = "artists";
+
+// A brand-new, untouched create form's field values. Single source of truth
+// for both the form's initial state and what a create-mode save resets back
+// to — the two used to list the same 13 defaults independently, risking a
+// field added to one being forgotten in the other.
+function createDefaults(defaultProductType: ComboboxOption | null | undefined) {
+  return {
+    artists: [] as ComboboxOption[],
+    title: "",
+    catalogNumber: "",
+    label: null as ComboboxOption | null,
+    genres: [] as ComboboxOption[],
+    productType: defaultProductType ?? null,
+    supplier: null as ComboboxOption | null,
+    condition: "NEW" as const,
+    price: "",
+    description: "",
+    coverImage: "",
+    // Default 1 on create (spec-admin-stock-artist.md A1) — a brand-new
+    // product should be visible by default; 0 is an explicit, adjustable
+    // choice for "coming soon".
+    quantity: 1,
+    isVariousArtists: false,
+    contents: "",
+  };
+}
+
 export function ProductForm({ product, locale, defaultProductType }: ProductFormProps) {
   const router = useRouter();
+  const defaults = createDefaults(defaultProductType);
 
   const [artists, setArtists] = useState<ComboboxOption[]>(
-    product?.artists ?? [],
+    product?.artists ?? defaults.artists,
   );
-  const [title, setTitle] = useState(product?.title ?? "");
+  const [title, setTitle] = useState(product?.title ?? defaults.title);
   const [catalogNumber, setCatalogNumber] = useState(
-    product?.catalogNumber ?? "",
+    product?.catalogNumber ?? defaults.catalogNumber,
   );
   const [label, setLabel] = useState<ComboboxOption | null>(
-    product?.label ?? null,
+    product?.label ?? defaults.label,
   );
   const [genres, setGenres] = useState<ComboboxOption[]>(
-    product?.genres ?? [],
+    product?.genres ?? defaults.genres,
   );
   const [productType, setProductType] = useState<ComboboxOption | null>(
-    product?.productType ?? defaultProductType ?? null,
+    product?.productType ?? defaults.productType,
   );
   const [supplier, setSupplier] = useState<ComboboxOption | null>(
-    product?.supplier ?? null,
+    product?.supplier ?? defaults.supplier,
   );
   const [condition, setCondition] = useState<"NEW" | "SECONDHAND">(
-    product?.condition ?? "NEW",
+    product?.condition ?? defaults.condition,
   );
-  const [price, setPrice] = useState(product?.price ?? "");
-  const [description, setDescription] = useState(product?.description ?? "");
-  const [coverImage, setCoverImage] = useState(product?.coverImage ?? "");
-  // Default 1 on create (spec-admin-stock-artist.md A1) — a brand-new product
-  // should be visible by default; 0 is an explicit, adjustable choice for
-  // "coming soon".
-  const [quantity, setQuantity] = useState(product?.quantity ?? 1);
+  const [price, setPrice] = useState(product?.price ?? defaults.price);
+  const [description, setDescription] = useState(product?.description ?? defaults.description);
+  const [coverImage, setCoverImage] = useState(product?.coverImage ?? defaults.coverImage);
+  const [quantity, setQuantity] = useState(product?.quantity ?? defaults.quantity);
   const [isVariousArtists, setIsVariousArtists] = useState(
-    product?.isVariousArtists ?? false,
+    product?.isVariousArtists ?? defaults.isVariousArtists,
   );
-  const [contents, setContents] = useState(product?.contents ?? "");
+  const [contents, setContents] = useState(product?.contents ?? defaults.contents);
   const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
 
   // Returns the create form to the same state a fresh mount starts in, so
   // the admin can add the next product without re-picking the common
   // defaults. Only ever called in create mode.
   function resetToDefaults() {
-    setArtists([]);
-    setTitle("");
-    setCatalogNumber("");
-    setLabel(null);
-    setGenres([]);
-    setProductType(defaultProductType ?? null);
-    setSupplier(null);
-    setCondition("NEW");
-    setPrice("");
-    setDescription("");
-    setCoverImage("");
-    setQuantity(1);
-    setIsVariousArtists(false);
-    setContents("");
+    setArtists(defaults.artists);
+    setTitle(defaults.title);
+    setCatalogNumber(defaults.catalogNumber);
+    setLabel(defaults.label);
+    setGenres(defaults.genres);
+    setProductType(defaults.productType);
+    setSupplier(defaults.supplier);
+    setCondition(defaults.condition);
+    setPrice(defaults.price);
+    setDescription(defaults.description);
+    setCoverImage(defaults.coverImage);
+    setQuantity(defaults.quantity);
+    setIsVariousArtists(defaults.isVariousArtists);
+    setContents(defaults.contents);
   }
 
   // Runs after the reset above has committed, so the field actually exists
   // (not hidden behind the Various Artists checkbox) and can take focus.
   useEffect(() => {
     if (justAdded) {
-      document.getElementById("artists")?.focus();
+      document.getElementById(ARTISTS_FIELD_ID)?.focus();
     }
   }, [justAdded]);
 
@@ -190,6 +218,13 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     submit.run(async () => {
+      // Clears banners left over from an earlier, unrelated action before
+      // showing this attempt's own outcome — otherwise a stale success
+      // confirmation can sit next to a fresh error (or vice versa: a stale
+      // upload failure next to a fresh success).
+      setJustAdded(null);
+      upload.setError(null);
+
       const body = {
         artistIds: artists.map((a) => a.id),
         title,
@@ -262,9 +297,9 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
       className="grid max-w-3xl grid-cols-1 gap-4 md:grid-cols-2"
     >
       {!isVariousArtists && (
-        <Field label={artistsLabel} htmlFor="artists">
+        <Field label={artistsLabel} htmlFor={ARTISTS_FIELD_ID}>
           <MultiCombobox
-            id="artists"
+            id={ARTISTS_FIELD_ID}
             label={artistsLabel}
             endpoint="/api/admin/artists"
             selected={artists}
