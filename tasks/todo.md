@@ -147,6 +147,24 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       are found.
 
 ### Platform / tech debt
+- [ ] **Flaky test: `components/ui/Combobox.test.tsx` — "searches the server
+      as the user types, debounced"** (found 2026-12-02, during
+      `chore/remove-product-cover-image`'s pre-merge full-suite run; that
+      branch never touches `Combobox`/`MultiCombobox` or their tests — see
+      its diffstat — so this is pre-existing, not introduced there).
+      Observed failure rate: 1 run out of 26 (the one full-suite run where
+      it first appeared; 20 isolated reruns of just this test and 5
+      subsequent full-suite reruns were all clean). The test types "tre"
+      with `userEvent` and real timers, then asserts the component's
+      debounce only ever sent the server one query ("tre"), never the
+      intermediate "t"/"tr" keystrokes — under real wall-clock timing, a
+      slow/contended run can let an intermediate keystroke's debounce
+      window elapse before the next keystroke lands, so it fires early and
+      the `not.toContain` assertions fail. Smallest proposed fix: switch
+      this test to `vi.useFakeTimers()` (with `userEvent.setup({ advanceTimers:
+      vi.advanceTimersByTime })` per Testing Library's documented pairing)
+      so the debounce window is advanced deterministically instead of
+      racing real time. Not yet implemented — awaiting go-ahead.
 - [ ] **Go-live: configure stdout log retention.** `lib/log/log.ts`
       (`feature/observability-logging`) writes structured JSON to
       `console.log`/`console.error` only — no app-side file I/O, by design
