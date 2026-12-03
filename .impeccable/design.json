@@ -181,7 +181,7 @@
   ],
   "narrative": {
     "northStar": "The Pirate Signal",
-    "overview": "A lone antenna broadcasting underground frequencies into the dark. The canvas is pure black; the monospace voice is the teletype readout of the transmission; a single muted-indigo accent is the signal cutting through the static; and the static itself — a drifting field of genre words — is the broadcast made visible. Monochrome by doctrine: colour is delivered by record covers placed into the black, not by the interface. Inherits antenne-tilburg.nl directly and modernizes its craft without sanitizing its character. The admin is a separate surface — a darker, slightly warmer workspace (the tool, not the storefront), scoped to .admin-dark so it never touches the public site.",
+    "overview": "A lone antenna broadcasting underground frequencies into the dark. The canvas is pure black; the monospace voice is the teletype readout of the transmission; a single muted-indigo accent is the signal cutting through the static; and the static itself — a drifting field of genre words — is the broadcast made visible. Monochrome by doctrine: colour is delivered by blog post photography placed into the black, not by the interface. Inherits antenne-tilburg.nl directly and modernizes its craft without sanitizing its character. The admin is a separate surface — a darker, slightly warmer workspace (the tool, not the storefront), scoped to .admin-dark so it never touches the public site.",
     "keyCharacteristics": [
       "Pure-black canvas; monochrome interface, colour supplied only by imagery.",
       "JetBrains Mono as the identity/data voice; Space Grotesk for headings and reading.",
@@ -192,15 +192,15 @@
       "A separate dark admin theme (.admin-dark) — a professional workspace with its own BG/Surface/Raised/Hairline/Ink tokens, distinct from the storefront."
     ],
     "rules": [
-      { "name": "The One Signal Rule", "body": "Signal appears on ≤10% of any screen. It is the only hue in the interface. If a second colour is creeping in that isn't a record cover or event photo, delete it.", "section": "colors" },
-      { "name": "The Records Bring the Colour Rule", "body": "The interface is monochrome on purpose. All vibrancy comes from imagery placed into the black. Never tint a surface, badge, or heading to add warmth.", "section": "colors" },
+      { "name": "The One Signal Rule", "body": "Signal appears on ≤10% of any screen. It is the only hue in the interface. If a second colour is creeping in that isn't a blog post photo, delete it.", "section": "colors" },
+      { "name": "The Blog Brings the Colour Rule", "body": "The interface is monochrome on purpose. All vibrancy comes from blog post photography placed into the black. Never tint a surface, badge, or heading to add warmth.", "section": "colors" },
       { "name": "The Machine-Voice Rule", "body": "Anything that is data — a price, catalog number, label, date, opening-hours line, nav — is set in JetBrains Mono. Prose and headlines are Space Grotesk. The split is the system.", "section": "typography" },
       { "name": "The Flat Transmission Rule", "body": "Surfaces are flat at rest. The only depth cue that appears in response to state is a tonal step or a Signal focus ring. If you reach for box-shadow to separate two black surfaces, add a hairline instead.", "section": "elevation" },
       { "name": "The Two Surfaces Rule", "body": "The public site is the storefront (the pirate signal); the admin is a separate dark workspace scoped to .admin-dark. Admin tokens (admin-bg/surface/raised/hairline/ink/ink-muted) never appear on the public surface, and the storefront canvas never appears in the admin.", "section": "admin" },
       { "name": "The Native-Dark Rule", "body": "color-scheme:dark on the .admin-dark wrapper so native controls — date/time pickers, checkboxes, scrollbars — render dark. This detail is what separates a considered tool from a default Tailwind form.", "section": "admin" }
     ],
     "dos": [
-      "Do keep the canvas pure black (#0A0B0D) on every public page; let record covers be the only source of colour.",
+      "Do keep the canvas pure black (#0A0B0D) on every public page; let the Signal accent and blog post photography be the only source of colour.",
       "Do set all data in JetBrains Mono and all prose/headlines in Space Grotesk (the Machine-Voice Rule).",
       "Do use zero border-radius on the storefront; corners are sharp and terminal-true.",
       "Do separate surfaces with a 1px Hairline or a one-step tonal shift, never a shadow.",
