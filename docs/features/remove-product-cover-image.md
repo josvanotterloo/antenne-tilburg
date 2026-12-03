@@ -31,10 +31,12 @@ product-only.
   `coverImage` in the first place, confirmed by reading the route; nothing
   to remove there.
 - DESIGN.md / PRODUCT.md — the "records bring the colour" doctrine no
-  longer credits product covers (or event imagery, removed separately) as
-  a colour source; the only two colour sources are now the Signal accent
-  and blog-post imagery. See those files' own history for the exact wording
-  change.
+  longer credits product covers as a colour source. This same change also
+  drops its "event photo" / "event imagery" wording — there is no Event
+  feature in this codebase, and those mentions existed only alongside the
+  record-cover language being removed here, not as a separate edit. The
+  only two colour sources are now the Signal accent and blog-post imagery.
+  See those files' own history for the exact wording change.
 
 ## Kept
 - `Post.coverImage` and the shared `/api/admin/uploads` upload route —
