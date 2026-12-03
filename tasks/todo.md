@@ -303,7 +303,15 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1351 tests as of
+Done — Vitest runner + `run-tests` skill in place; 1344 tests as of
+`chore/remove-product-cover-image` (-7 net vs. the 1351-test
+`feature/admin-add-product-landing` baseline — the dedicated cover-image
+tests removed in `lib/product-input.test.ts` (1),
+`components/admin/ProductForm.test.tsx` (4), and
+`app/api/admin/products/products.test.ts` (1), minus the two tests that
+had the `coverImage` assertion stripped out rather than removed outright.
+See `docs/features/remove-product-cover-image.md`), 2026-12-03. 1351
+tests as of
 `feature/admin-add-product-landing` (+7 net over the 1344-test `master`
 baseline: admin index redirect, new-product-page default-productType
 found/missing cases, and `ProductForm` create-mode confirmation/reset/

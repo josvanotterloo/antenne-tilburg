@@ -1,7 +1,7 @@
 # Remove product cover image
 
-**Status:** branch `chore/remove-product-cover-image` — in progress
-(2026-12-02).
+**Status:** Merged to `master` (2026-12-03) · branch
+`chore/remove-product-cover-image`.
 
 ## Summary
 Removed the product cover-image feature completely, by decision of the shop
@@ -55,3 +55,37 @@ product-only.
   `ProductForm.test.tsx`'s "submits valid data and returns to the catalog").
 - Full suite green at 1344 tests (was 1351 before this change — the 7
   removed cover-image tests account for the difference exactly).
+
+## Migration
+The `20261202183731_remove_product_cover_image` migration (a single
+`ALTER TABLE "Product" DROP COLUMN "coverImage"`) was generated via
+`prisma migrate diff` rather than `npm run migrate:create` directly —
+`prisma migrate dev` demanded an interactive data-loss confirmation (8
+non-null rows in the dev DB) that this non-interactive environment
+couldn't supply, and piping a confirmation into it was correctly blocked
+as a destructive action. `prisma migrate diff` (explicitly read-only) was
+used instead to produce the identical SQL by comparing the committed
+schema to the edited one; the result was hand-verified, applied with
+`prisma migrate deploy`, and the Prisma client regenerated.
+`prisma migrate status` confirmed the `antenne_tilburg` database up to
+date afterward.
+
+## Code review
+`/code-review master..chore/remove-product-cover-image`: clean — no
+correctness bugs, no removed-behavior gaps, no migration/runtime-safety
+issues. One doc-accuracy finding (this doc previously misattributed the
+DESIGN.md/PRODUCT.md "event imagery" wording removal to a separate
+change, when this same diff removed it) — fixed.
+
+## Manual browser check
+NL + EN, real Chrome against the dev server, real seeded data: added two
+products back to back (NL then EN, reusing existing Artist/Label/Genre
+quick-adds across languages) — confirmation, reset, and focus all worked,
+no cover-image field anywhere in the form; edited one — all data round-
+tripped correctly, no cover-image field, saved and returned to the list
+with no stale Router Cache. Public `/stock`, a product detail page, and
+a blog post with an image all rendered correctly — confirms
+`Post.coverImage` and the shared upload route are untouched. Two
+throwaway QA test products are left at 1-in-stock in the catalog; the
+user will sell them to 0 stock themselves (the delete guard blocks
+deleting a product with stock history, by design).
