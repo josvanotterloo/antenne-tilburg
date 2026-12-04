@@ -31,6 +31,7 @@ import {
 } from "@/app/api/admin/products/[id]/route";
 import { requireAdmin, requireAdminUserId } from "@/lib/api-auth";
 import { applyStockTransaction } from "@/lib/stock";
+import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
 
 const product = db.product as unknown as {
   findMany: Mock;
@@ -268,6 +269,15 @@ describe("POST /api/admin/products", () => {
     product.create.mockRejectedValue({ code: "P2025" });
     const res = await POST(jsonReq("POST", validBody));
     expect(res.status).toBe(400);
+  });
+
+  it("returns exactly the shared DANGLING_PRODUCT_REFERENCE_ERROR message for a P2025 relation error", async () => {
+    // components/admin/ProductForm.tsx matches on this exact string to
+    // detect a dangling remembered supplier — this test and that constant
+    // are what keep the route and the client from silently drifting apart.
+    product.create.mockRejectedValue({ code: "P2025" });
+    const res = await POST(jsonReq("POST", validBody));
+    expect(await res.json()).toEqual({ error: DANGLING_PRODUCT_REFERENCE_ERROR });
   });
 
   it("links the Various Artists entity (creating it if absent) and stores contents", async () => {

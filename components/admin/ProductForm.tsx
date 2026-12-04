@@ -7,6 +7,8 @@ import type { AdminLocale } from "@prisma/client";
 
 import { apiSend } from "@/lib/api-client";
 import { useAsyncAction } from "@/lib/use-async-action";
+import { readRememberedSupplier, writeRememberedSupplier } from "@/lib/supplier-memory";
+import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
 import { t } from "@/lib/i18n/t";
 import { conditionLabel } from "@/lib/i18n/enum-labels";
 import { Combobox, type ComboboxOption } from "@/components/ui/Combobox";
@@ -146,6 +148,19 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     }
   }, [justAdded]);
 
+  // Create mode only — pre-fills the last-used supplier from this browser's
+  // localStorage (see lib/supplier-memory.ts). Read in an effect, not during
+  // render, so server and client render the same HTML on first paint (no
+  // hydration mismatch). The label onChange's existing `!supplier` guard
+  // already keeps a label's own default-supplier prefill from overwriting
+  // this once it's set.
+  useEffect(() => {
+    if (product) return;
+    const remembered = readRememberedSupplier();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (remembered) setSupplier(remembered);
+  }, [product]);
+
   // Independent actions: saving the product and each quick stock op track
   // their own pending/error so none disables another's button.
   const submit = useAsyncAction();
@@ -232,7 +247,36 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
+      }).catch((err) => {
+        // A dangling *remembered* supplier (deleted since it was stored)
+        // fails the save with this exact shared message. Since the admin
+        // never chose it themselves, clear it quietly instead of surfacing
+        // a confusing error — every other entered field is left as typed,
+        // and focus moves to the now-empty Supplier field so the change is
+        // visible. Only fires when the currently selected supplier is
+        // still exactly the remembered one; any other failure (including
+        // this same message from an unrelated dangling label/product
+        // type) falls through to the normal error path below.
+        const remembered = readRememberedSupplier();
+        if (
+          supplier &&
+          remembered?.id === supplier.id &&
+          err instanceof Error &&
+          err.message === DANGLING_PRODUCT_REFERENCE_ERROR
+        ) {
+          writeRememberedSupplier(null);
+          setSupplier(null);
+          return null;
+        }
+        throw err;
       });
+      if (created === null) {
+        document.getElementById("supplier")?.focus();
+        return;
+      }
+      // Only remembered when one was actually picked — saving with none
+      // selected leaves a previously remembered value untouched.
+      if (supplier) writeRememberedSupplier(supplier);
       const artistDisplay = isVariousArtists
         ? t("productForm.variousArtists", locale)
         : artists.map((a) => a.name).join(" / ");

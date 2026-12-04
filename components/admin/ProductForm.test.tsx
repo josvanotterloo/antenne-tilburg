@@ -23,6 +23,8 @@ vi.mock("next/link", () => ({
 }));
 
 import { ProductForm } from "@/components/admin/ProductForm";
+import { readRememberedSupplier, writeRememberedSupplier } from "@/lib/supplier-memory";
+import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
 
 const PRODUCT = {
   id: "p1",
@@ -42,7 +44,10 @@ const PRODUCT = {
 };
 
 describe("ProductForm", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it("renders English labels and condition buttons when locale is EN", () => {
@@ -694,5 +699,237 @@ describe("ProductForm", () => {
     await user.click(await screen.findByRole("option", { name: "Ostgut Ton" }));
 
     expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue("");
+  });
+
+  describe("remembered supplier", () => {
+    it("pre-fills Supplier from a remembered value on mount, in create mode", () => {
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+      render(<ProductForm locale="NL" />);
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Remembered Distro",
+      );
+    });
+
+    it("ignores a remembered supplier when editing an existing product", () => {
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+      render(<ProductForm product={PRODUCT} locale="NL" />);
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue("");
+    });
+
+    it("a remembered supplier is not overwritten by a label's own default-supplier prefill", async () => {
+      const user = userEvent.setup();
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(
+            JSON.stringify([
+              { id: "l1", name: "Warp", supplierId: "s1", supplierName: "Beta Distro" },
+            ]),
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Warp" }));
+
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Remembered Distro",
+      );
+    });
+
+    it("a successful create-mode save with a supplier selected remembers it for next time", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url.startsWith("/api/admin/suppliers")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Beta Distro" }]));
+        }
+        if (url === "/api/admin/products") {
+          return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.click(screen.getByRole("combobox", { name: /leverancier/i }));
+      await user.click(await screen.findByRole("option", { name: "Beta Distro" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+      await screen.findByRole("status");
+      expect(readRememberedSupplier()).toEqual({ id: "s1", name: "Beta Distro" });
+    });
+
+    it("a successful create-mode save with no supplier selected leaves a previously remembered value unchanged", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url === "/api/admin/products") {
+          return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      // Mounts with nothing remembered (Supplier starts empty), then a value
+      // appears in storage as if written by an earlier, unrelated visit —
+      // isolates "no supplier at submit time" from "nothing was ever
+      // remembered," since the Combobox has no way to clear a selection
+      // back to empty once something is picked.
+      render(<ProductForm locale="NL" />);
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+      await screen.findByRole("status");
+      expect(readRememberedSupplier()).toEqual({ id: "s9", name: "Remembered Distro" });
+    });
+
+    it("clears, unfocuses no one else, and focuses a dangling remembered supplier on a failed save — no alert, other fields kept", async () => {
+      const user = userEvent.setup();
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url === "/api/admin/products") {
+          return new Response(
+            JSON.stringify({ error: DANGLING_PRODUCT_REFERENCE_ERROR }),
+            { status: 400 },
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      const saveButton = screen.getByRole("button", { name: /product toevoegen/i });
+      await user.click(saveButton);
+
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue("");
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveFocus();
+      expect(readRememberedSupplier()).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByRole("textbox", { name: /titel/i })).toHaveValue("Torus");
+      expect(screen.getByRole("spinbutton", { name: /prijs/i })).toHaveValue(24.99);
+    });
+
+    it("still shows the generic alert for a dangling-reference failure that doesn't match the remembered supplier", async () => {
+      const user = userEvent.setup();
+      // Nothing remembered this time — a manually picked supplier (or an
+      // unrelated dangling label/product type) causes the same generic
+      // error, which must not be silently swallowed.
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url === "/api/admin/products") {
+          return new Response(
+            JSON.stringify({ error: DANGLING_PRODUCT_REFERENCE_ERROR }),
+            { status: 400 },
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(DANGLING_PRODUCT_REFERENCE_ERROR);
+    });
   });
 });

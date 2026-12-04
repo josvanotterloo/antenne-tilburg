@@ -4,6 +4,7 @@ import { requireAdmin, requireAdminUserId } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { withRequestContext } from "@/lib/log/context";
 import { prismaErrorResponse } from "@/lib/prisma-error";
+import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
 import { parseProductInput, toProductData } from "@/lib/product-input";
 import { resolveArtists, resolveVariousArtists } from "@/lib/resolve-artists";
 import { resolveGenres } from "@/lib/resolve-genres";
@@ -111,7 +112,7 @@ export async function POST(req: Request) {
       const response = prismaErrorResponse(error, {
         P2025: {
           status: 400,
-          body: { error: "Selected label, genre, product type, or supplier no longer exists" },
+          body: { error: DANGLING_PRODUCT_REFERENCE_ERROR },
         },
       });
       if (response) return response;
