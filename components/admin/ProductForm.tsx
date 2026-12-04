@@ -295,7 +295,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
 
         setSupplier(null);
         setSupplierNotice(true);
-        document.getElementById("supplier")?.focus();
         return null;
       });
       if (created === null) return;

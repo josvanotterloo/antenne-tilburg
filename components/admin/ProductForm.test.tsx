@@ -893,7 +893,7 @@ describe("ProductForm", () => {
       expect(readRememberedSupplier()).toEqual({ id: "s9", name: "Remembered Distro" });
     });
 
-    it("clears, focuses, and shows a calm status notice (no alert) for a dangling remembered supplier on a failed save — other fields kept", async () => {
+    it("clears and shows a calm status notice (no alert) for a dangling remembered supplier on a failed save — other fields kept", async () => {
       const user = userEvent.setup();
       writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -940,7 +940,6 @@ describe("ProductForm", () => {
 
       await waitFor(() => expect(saveButton).toBeEnabled());
       expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue("");
-      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveFocus();
       expect(readRememberedSupplier()).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
       const notice = screen.getByRole("status");

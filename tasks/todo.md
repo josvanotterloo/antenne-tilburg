@@ -147,6 +147,8 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       are found.
 
 ### Platform / tech debt
+- [ ] **`feature/combobox-focus`: 4 review rounds, parked; needs a shared
+      state hook and the Playwright smoke test (Change 5) before merge.**
 - [ ] **Flaky test: `components/ui/Combobox.test.tsx` — "searches the server
       as the user types, debounced"** (found 2026-12-02, during
       `chore/remove-product-cover-image`'s pre-merge full-suite run; that

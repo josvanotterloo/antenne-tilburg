@@ -53,16 +53,15 @@ the last-used supplier **per browser**, in create mode only.
     previously remembered value untouched.
   - If the save fails with exactly `DANGLING_SUPPLIER_REFERENCE_ERROR`
     *and* the currently selected supplier is still exactly the remembered
-    one, the stored value is cleared. The live field and focus are only
-    touched if the field still shows that exact supplier at the moment
-    the response arrives — if the admin already picked a different one
-    while the request was in flight, their newer choice is left alone
-    rather than clobbered by a stale result (tracked via a ref kept in
-    sync with the `supplier` state, read inside the async catch instead
-    of the stale closure value). When it does apply: the field and focus
-    move to the now-empty Supplier combobox, and a short, calm
-    `role="status"` notice appears next to it (neutral styling, not the
-    error style) — the admin never chose that supplier themselves, so
+    one, the stored value is cleared. The live field is only touched if it
+    still shows that exact supplier at the moment the response arrives —
+    if the admin already picked a different one while the request was in
+    flight, their newer choice is left alone rather than clobbered by a
+    stale result (tracked via a ref kept in sync with the `supplier`
+    state, read inside the async catch instead of the stale closure
+    value). When it does apply: the now-empty Supplier combobox shows a
+    short, calm `role="status"` notice next to it (neutral styling, not
+    the error style) — the admin never chose that supplier themselves, so
     this is deliberately not the generic error banner. The notice's text
     never claims the supplier specifically was deleted (even though the
     message is unambiguous now, the notice's own wording stays general),
@@ -73,6 +72,17 @@ the last-used supplier **per browser**, in create mode only.
     dangling label/product type while the remembered supplier is still
     selected — falls through to the existing, unchanged generic error
     banner instead.
+    **No programmatic focus move.** An earlier version of this fix also
+    moved focus to the cleared field, but the `Combobox`/`MultiCombobox`
+    dropdown opened its full list on focus with no way to close on blur —
+    so that focus call popped the supplier list open right on top of this
+    very notice, hiding it. That dropdown behavior (opens on focus, never
+    closes on blur) is a known, pre-existing issue in the shared
+    components themselves, not something to patch around here — it's
+    being fixed separately on `feature/combobox-focus` (parked after four
+    review rounds each found a real bug in the fix; see
+    `tasks/todo.md`). This branch keeps the notice readable by simply not
+    moving focus, rather than depending on that unmerged work.
 
 ## Fixed during `/code-review`
 Two real bugs were found in the first pass, both only reachable because
@@ -190,8 +200,8 @@ labels, same (pre-existing) generic error text.
   after a save, with no reload (the regression test for the
   `resetToDefaults()` fix); a successful save with no supplier selected
   leaves a previously remembered value unchanged; a dangling remembered
-  supplier clears + focuses the field, shows the calm status notice (and
-  no alert), keeps every other entered field, and the notice disappears
+  supplier clears the field and shows the calm status notice (and no
+  alert), keeps every other entered field, and the notice disappears
   once a supplier is picked; a dangling-reference failure that doesn't
   match the remembered supplier still shows the existing generic alert
   unchanged; a dangling-reference failure for the *label/product type*
