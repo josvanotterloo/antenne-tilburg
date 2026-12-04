@@ -145,10 +145,12 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     setLabel(defaults.label);
     setGenres(defaults.genres);
     setProductType(defaults.productType);
-    // Falls back to the remembered supplier, not straight to
-    // defaults.supplier (always null) — otherwise every reset after a save
-    // would blank the field again, defeating the point of remembering it.
-    setSupplier(readRememberedSupplier() ?? defaults.supplier);
+    // Re-reads the remembered supplier instead of defaults.supplier (always
+    // null) — otherwise every reset after a save would blank the field
+    // again, defeating the point of remembering it. Returns null itself
+    // when nothing's remembered, so this already covers the "nothing to
+    // restore" case with no further fallback needed.
+    setSupplier(readRememberedSupplier());
     setCondition(defaults.condition);
     setPrice(defaults.price);
     setDescription(defaults.description);
@@ -272,27 +274,29 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         // is the one that failed; a manually picked supplier that happens
         // to be dangling still gets the normal error path below.
         if (
-          supplier &&
-          err instanceof Error &&
-          err.message === DANGLING_SUPPLIER_REFERENCE_ERROR
+          !supplier ||
+          !(err instanceof Error) ||
+          err.message !== DANGLING_SUPPLIER_REFERENCE_ERROR
         ) {
-          const remembered = readRememberedSupplier();
-          if (remembered?.id === supplier.id) {
-            writeRememberedSupplier(null);
-            // Only touch the live field if it still shows the exact
-            // supplier that was actually submitted — if the admin already
-            // picked a different one while the request was in flight,
-            // leave their newer choice alone instead of clobbering it with
-            // a result for a selection they've since moved on from.
-            if (supplierRef.current?.id === supplier.id) {
-              setSupplier(null);
-              setSupplierNotice(true);
-              document.getElementById("supplier")?.focus();
-              return null;
-            }
-          }
+          throw err;
         }
-        throw err;
+        if (readRememberedSupplier()?.id !== supplier.id) throw err;
+
+        // Confirmed dangling — purge it regardless of what's currently
+        // selected; there's no reason to keep recommending a known-bad id.
+        writeRememberedSupplier(null);
+
+        // Only touch the live field if it still shows the exact supplier
+        // that was actually submitted — if the admin already picked a
+        // different one while the request was in flight, leave their newer
+        // choice alone instead of clobbering it with a result for a
+        // selection they've since moved on from.
+        if (supplierRef.current?.id !== supplier.id) throw err;
+
+        setSupplier(null);
+        setSupplierNotice(true);
+        document.getElementById("supplier")?.focus();
+        return null;
       });
       if (created === null) return;
       // Only remembered when one was actually picked — saving with none

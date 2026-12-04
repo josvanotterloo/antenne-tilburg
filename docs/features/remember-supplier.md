@@ -101,6 +101,40 @@ not something manual testing or the original unit tests (which asserted
   now guards against clobbering a supplier the admin picked while the
   previous (now-failing) request was still in flight.
 
+A second `/code-review` pass (independently confirming the same findings
+plus some cleanup items) led to:
+- The supplier existence check moved out of the route and into
+  `lib/resolve-supplier.ts`, mirroring the sibling
+  `resolve-artists.ts`/`resolve-genres.ts` convention — a named, directly
+  unit-tested helper instead of inline route logic.
+- A dead `?? defaults.supplier` fallback in `resetToDefaults()` removed
+  (`defaults.supplier` is always `null` and `readRememberedSupplier()`
+  never returns `undefined`, so the `??` could never trigger).
+- The dangling-supplier catch handler flattened from three nested `if`s
+  to sequential early-throws, making the one condition that actually
+  matters (ends in acting, not rethrowing) readable in a single pass.
+
+**Known, accepted limitation — not fixed:** the supplier pre-check and
+the later transaction's nested `connect` aren't atomic, so a supplier
+deleted in that narrow gap still produces the generic
+`DANGLING_PRODUCT_REFERENCE_ERROR` instead of the supplier-specific one
+for that one save attempt. The next save attempt — the admin just clicking
+Save again — runs a fresh pre-check and self-corrects immediately, since
+the supplier is genuinely gone by then — this isn't a
+persistent failure loop, just a one-shot wrong message on an already rare
+race (two admins acting on the same supplier within the same request's
+lifetime). The alternative — deriving the dangling field from Prisma's
+own P2025 error metadata instead of a separate pre-check — would close
+the race, but couples this route to Prisma's internal, not-strongly-typed
+error-message format (a `meta.cause` string, not a stable field) — a
+related flavor of fragility to the one `clean-migration.ts` exists to
+guard against (Prisma auto-generating destructive migration SQL for this
+repo's hand-written search infra; see `tasks/lessons.md`
+2026-07-08/07-17/07-29b): trusting an internal Prisma behavior that isn't
+part of its stable, documented contract. The deterministic pre-check — the same pattern
+already used for artist and genre, which have an identical, long-standing,
+never-flagged TOCTOU window of their own — was kept instead.
+
 ## Kept
 - Edit mode ignores the remembered supplier completely — an existing
   product's own supplier (or lack of one) is never overridden by it, and
@@ -139,6 +173,8 @@ labels, same (pre-existing) generic error text.
   `id`, missing/non-string `name`, an array, `null`, a bare string) all
   return `null`; `getItem`/`setItem`/`removeItem` throwing is caught,
   never re-thrown; writing `null` removes the stored key.
+- `lib/resolve-supplier.test.ts` (new): resolves an existing supplier;
+  returns `null` for a missing one.
 - `app/api/admin/products/products.test.ts` (+3): the shared
   `DANGLING_PRODUCT_REFERENCE_ERROR` response body is exact for a
   label/product-type P2025; a missing `supplierId` returns the distinct
@@ -164,5 +200,5 @@ labels, same (pre-existing) generic error text.
   regression test for the misdiagnosis fix); a supplier picked while a
   save is still pending is never clobbered by that save's later,
   now-stale failure (the regression test for the `supplierRef` fix).
-- Full suite: 1373 tests (+29 net over the 1344-test
+- Full suite: 1375 tests (+31 net over the 1344-test
   `chore/remove-product-cover-image` baseline). `tsc` + lint clean.

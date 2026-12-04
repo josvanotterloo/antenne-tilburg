@@ -11,6 +11,7 @@ import {
 import { parseProductInput, toProductData } from "@/lib/product-input";
 import { resolveArtists, resolveVariousArtists } from "@/lib/resolve-artists";
 import { resolveGenres } from "@/lib/resolve-genres";
+import { resolveSupplier } from "@/lib/resolve-supplier";
 import { applyStockTransaction } from "@/lib/stock";
 
 // Tags a failure from applyStockTransaction so the outer catch can map it to
@@ -81,7 +82,7 @@ export async function POST(req: Request) {
     // supplier is dangling" apart from any other dangling reference without
     // guessing from a shared message.
     if (parsed.data.supplierId) {
-      const supplier = await db.supplier.findUnique({ where: { id: parsed.data.supplierId } });
+      const supplier = await resolveSupplier(db.supplier, parsed.data.supplierId);
       if (!supplier) {
         return NextResponse.json(
           { error: DANGLING_SUPPLIER_REFERENCE_ERROR },
