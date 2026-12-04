@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { AdminLocale } from "@prisma/client";
@@ -8,7 +8,7 @@ import type { AdminLocale } from "@prisma/client";
 import { apiSend } from "@/lib/api-client";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { readRememberedSupplier, writeRememberedSupplier } from "@/lib/supplier-memory";
-import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
+import { DANGLING_SUPPLIER_REFERENCE_ERROR } from "@/lib/product-errors";
 import { t } from "@/lib/i18n/t";
 import { conditionLabel } from "@/lib/i18n/enum-labels";
 import { Combobox, type ComboboxOption } from "@/components/ui/Combobox";
@@ -122,10 +122,18 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
   // Shown next to the Supplier field after a dangling remembered supplier is
   // cleared (see handleSubmit). Cleared as soon as a supplier is picked or
-  // after a successful save — never tied to the generic error banner, since
-  // the server's message is ambiguous (label, product type, or supplier) and
-  // this notice must stay true in all three cases.
+  // after a successful save — kept separate from the generic error banner,
+  // since the admin never chose that supplier themselves.
   const [supplierNotice, setSupplierNotice] = useState(false);
+
+  // Always mirrors the current `supplier` state, read inside handleSubmit's
+  // async catch — a plain closure over `supplier` there would see the value
+  // from when the submit started, not whatever the admin may have picked in
+  // the meantime while the request was still pending.
+  const supplierRef = useRef(supplier);
+  useEffect(() => {
+    supplierRef.current = supplier;
+  }, [supplier]);
 
   // Returns the create form to the same state a fresh mount starts in, so
   // the admin can add the next product without re-picking the common
@@ -137,7 +145,10 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     setLabel(defaults.label);
     setGenres(defaults.genres);
     setProductType(defaults.productType);
-    setSupplier(defaults.supplier);
+    // Falls back to the remembered supplier, not straight to
+    // defaults.supplier (always null) — otherwise every reset after a save
+    // would blank the field again, defeating the point of remembering it.
+    setSupplier(readRememberedSupplier() ?? defaults.supplier);
     setCondition(defaults.condition);
     setPrice(defaults.price);
     setDescription(defaults.description);
@@ -254,33 +265,36 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       }).catch((err) => {
-        // A dangling *remembered* supplier (deleted since it was stored)
-        // fails the save with this exact shared message. Since the admin
-        // never chose it themselves, clear it quietly instead of surfacing
-        // a confusing error — every other entered field is left as typed,
-        // and focus moves to the now-empty Supplier field so the change is
-        // visible. Only fires when the currently selected supplier is
-        // still exactly the remembered one; any other failure (including
-        // this same message from an unrelated dangling label/product
-        // type) falls through to the normal error path below.
-        const remembered = readRememberedSupplier();
+        // DANGLING_SUPPLIER_REFERENCE_ERROR is specific to supplierId (see
+        // the route's own pre-check) — unlike the shared label/product-type
+        // message, it can never actually mean something else, so no
+        // guessing is needed here. Only acts when the *remembered* supplier
+        // is the one that failed; a manually picked supplier that happens
+        // to be dangling still gets the normal error path below.
         if (
           supplier &&
-          remembered?.id === supplier.id &&
           err instanceof Error &&
-          err.message === DANGLING_PRODUCT_REFERENCE_ERROR
+          err.message === DANGLING_SUPPLIER_REFERENCE_ERROR
         ) {
-          writeRememberedSupplier(null);
-          setSupplier(null);
-          setSupplierNotice(true);
-          return null;
+          const remembered = readRememberedSupplier();
+          if (remembered?.id === supplier.id) {
+            writeRememberedSupplier(null);
+            // Only touch the live field if it still shows the exact
+            // supplier that was actually submitted — if the admin already
+            // picked a different one while the request was in flight,
+            // leave their newer choice alone instead of clobbering it with
+            // a result for a selection they've since moved on from.
+            if (supplierRef.current?.id === supplier.id) {
+              setSupplier(null);
+              setSupplierNotice(true);
+              document.getElementById("supplier")?.focus();
+              return null;
+            }
+          }
         }
         throw err;
       });
-      if (created === null) {
-        document.getElementById("supplier")?.focus();
-        return;
-      }
+      if (created === null) return;
       // Only remembered when one was actually picked — saving with none
       // selected leaves a previously remembered value untouched.
       if (supplier) writeRememberedSupplier(supplier);

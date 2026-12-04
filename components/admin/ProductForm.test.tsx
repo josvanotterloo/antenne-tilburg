@@ -24,7 +24,10 @@ vi.mock("next/link", () => ({
 
 import { ProductForm } from "@/components/admin/ProductForm";
 import { readRememberedSupplier, writeRememberedSupplier } from "@/lib/supplier-memory";
-import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
+import {
+  DANGLING_PRODUCT_REFERENCE_ERROR,
+  DANGLING_SUPPLIER_REFERENCE_ERROR,
+} from "@/lib/product-errors";
 
 const PRODUCT = {
   id: "p1",
@@ -784,6 +787,63 @@ describe("ProductForm", () => {
 
       await screen.findByRole("status");
       expect(readRememberedSupplier()).toEqual({ id: "s1", name: "Beta Distro" });
+      // The rendered field, not just storage — this is the actual
+      // user-facing promise of the feature, and storage alone can't catch
+      // a reset-order regression that blanks the field after every save.
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Beta Distro",
+      );
+    });
+
+    it("the Supplier field itself is pre-filled again right after a successful save, with no reload needed", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url.startsWith("/api/admin/suppliers")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Beta Distro" }]));
+        }
+        if (url === "/api/admin/products") {
+          return new Response(JSON.stringify({ id: "p99" }), { status: 201 });
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.click(screen.getByRole("combobox", { name: /leverancier/i }));
+      await user.click(await screen.findByRole("option", { name: "Beta Distro" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+      await screen.findByRole("status");
+      // The reset after a save must not blank the field back out — it has
+      // to re-apply the just-written remembered value immediately, in the
+      // same mounted instance, not just on a future page load.
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Beta Distro",
+      );
     });
 
     it("a successful create-mode save with no supplier selected leaves a previously remembered value unchanged", async () => {
@@ -855,7 +915,7 @@ describe("ProductForm", () => {
         }
         if (url === "/api/admin/products") {
           return new Response(
-            JSON.stringify({ error: DANGLING_PRODUCT_REFERENCE_ERROR }),
+            JSON.stringify({ error: DANGLING_SUPPLIER_REFERENCE_ERROR }),
             { status: 400 },
           );
         }
@@ -941,6 +1001,135 @@ describe("ProductForm", () => {
 
       const alert = await screen.findByRole("alert");
       expect(alert).toHaveTextContent(DANGLING_PRODUCT_REFERENCE_ERROR);
+    });
+
+    it("leaves the remembered supplier untouched and shows the generic alert when the dangling reference is the label/product type, not the supplier", async () => {
+      const user = userEvent.setup();
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url === "/api/admin/products") {
+          // The remembered supplier (s9) is still selected, but this time
+          // the server says it's the label or product type that's dangling
+          // — a different, distinct message from DANGLING_SUPPLIER_REFERENCE_ERROR,
+          // so the client must not misattribute this to the supplier.
+          return new Response(
+            JSON.stringify({ error: DANGLING_PRODUCT_REFERENCE_ERROR }),
+            { status: 400 },
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(DANGLING_PRODUCT_REFERENCE_ERROR);
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Remembered Distro",
+      );
+      expect(readRememberedSupplier()).toEqual({ id: "s9", name: "Remembered Distro" });
+    });
+
+    it("doesn't clobber a supplier picked while the save was still pending, if it no longer matches the one that was submitted", async () => {
+      const user = userEvent.setup();
+      writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
+      let resolvePost: (value: Response) => void;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/artists")) {
+          return new Response(JSON.stringify([{ id: "a1", name: "Vril" }]));
+        }
+        if (url.startsWith("/api/admin/labels")) {
+          return new Response(JSON.stringify([{ id: "l1", name: "Zulema Records" }]));
+        }
+        if (url.startsWith("/api/admin/genres")) {
+          return new Response(JSON.stringify([{ id: "g1", name: "Techno" }]));
+        }
+        if (url.startsWith("/api/admin/product-types")) {
+          return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url.startsWith("/api/admin/suppliers")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Beta Distro" }]));
+        }
+        if (url === "/api/admin/products") {
+          return new Promise((resolve) => {
+            resolvePost = resolve;
+          });
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+
+      await user.click(screen.getByRole("combobox", { name: /artiesten/i }));
+      await user.click(await screen.findByRole("option", { name: "Vril" }));
+      await user.type(screen.getByRole("textbox", { name: /titel/i }), "Torus");
+      await user.click(screen.getByRole("combobox", { name: /label/i }));
+      await user.click(await screen.findByRole("option", { name: "Zulema Records" }));
+      await user.click(screen.getByRole("combobox", { name: /genre/i }));
+      await user.click(await screen.findByRole("option", { name: "Techno" }));
+      await user.click(screen.getByRole("combobox", { name: /formaat/i }));
+      await user.click(await screen.findByRole("option", { name: "LP" }));
+      await user.type(screen.getByRole("spinbutton", { name: /prijs/i }), "24.99");
+
+      // Submits with the remembered supplier (s9) still selected — the
+      // request is left pending (resolvePost not called yet).
+      await user.click(screen.getByRole("button", { name: /product toevoegen/i }));
+
+      // While that request is still in flight, the admin picks a different,
+      // perfectly valid supplier.
+      await user.click(screen.getByRole("combobox", { name: /leverancier/i }));
+      await user.click(await screen.findByRole("option", { name: "Beta Distro" }));
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Beta Distro",
+      );
+
+      // Now the original request resolves, reporting that the *original*
+      // submitted supplier (s9) was dangling.
+      resolvePost!(
+        new Response(
+          JSON.stringify({ error: DANGLING_SUPPLIER_REFERENCE_ERROR }),
+          { status: 400 },
+        ),
+      );
+
+      await screen.findByRole("alert");
+      // The admin's newer, unrelated choice is left alone — not clobbered
+      // by a stale result for a supplier they've already moved on from.
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+        "Beta Distro",
+      );
+      expect(screen.queryByRole("status")).toBeNull();
+      // The confirmed-dangling id is still purged from memory regardless —
+      // there's no reason to keep recommending a known-bad supplier later.
+      expect(readRememberedSupplier()).toBeNull();
     });
   });
 });

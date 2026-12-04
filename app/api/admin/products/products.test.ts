@@ -16,6 +16,7 @@ vi.mock("@/lib/db", () => {
     },
     artist: { findMany: vi.fn(), upsert: vi.fn() },
     genre: { findMany: vi.fn() },
+    supplier: { findUnique: vi.fn() },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(db)),
   };
   return { db };
@@ -31,7 +32,10 @@ import {
 } from "@/app/api/admin/products/[id]/route";
 import { requireAdmin, requireAdminUserId } from "@/lib/api-auth";
 import { applyStockTransaction } from "@/lib/stock";
-import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
+import {
+  DANGLING_PRODUCT_REFERENCE_ERROR,
+  DANGLING_SUPPLIER_REFERENCE_ERROR,
+} from "@/lib/product-errors";
 
 const product = db.product as unknown as {
   findMany: Mock;
@@ -42,6 +46,7 @@ const product = db.product as unknown as {
 };
 const artist = db.artist as unknown as { findMany: Mock; upsert: Mock };
 const genre = db.genre as unknown as { findMany: Mock };
+const supplier = db.supplier as unknown as { findUnique: Mock };
 const mockRequireAdmin = vi.mocked(requireAdmin);
 const mockRequireAdminUserId = vi.mocked(requireAdminUserId);
 const mockApply = applyStockTransaction as unknown as Mock;
@@ -272,12 +277,31 @@ describe("POST /api/admin/products", () => {
   });
 
   it("returns exactly the shared DANGLING_PRODUCT_REFERENCE_ERROR message for a P2025 relation error", async () => {
-    // components/admin/ProductForm.tsx matches on this exact string to
-    // detect a dangling remembered supplier — this test and that constant
-    // are what keep the route and the client from silently drifting apart.
+    // Label/product-type only now — supplier gets its own pre-check and its
+    // own distinct message below, so the two constants and their routes
+    // can't silently drift apart from each other either.
     product.create.mockRejectedValue({ code: "P2025" });
     const res = await POST(jsonReq("POST", validBody));
     expect(await res.json()).toEqual({ error: DANGLING_PRODUCT_REFERENCE_ERROR });
+  });
+
+  it("returns 400 with the distinct DANGLING_SUPPLIER_REFERENCE_ERROR when supplierId doesn't resolve", async () => {
+    // components/admin/ProductForm.tsx matches on this exact, supplier-only
+    // string to detect a dangling remembered supplier — unlike the shared
+    // label/product-type message, it can't be confused with an unrelated
+    // dangling reference.
+    supplier.findUnique.mockResolvedValue(null);
+    const res = await POST(jsonReq("POST", { ...validBody, supplierId: "s-missing" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: DANGLING_SUPPLIER_REFERENCE_ERROR });
+    expect(product.create).not.toHaveBeenCalled();
+  });
+
+  it("creates the product when supplierId resolves to a real supplier", async () => {
+    supplier.findUnique.mockResolvedValue({ id: "s1", name: "Beta Distro" });
+    product.create.mockResolvedValue(ROW);
+    const res = await POST(jsonReq("POST", { ...validBody, supplierId: "s1" }));
+    expect(res.status).toBe(201);
   });
 
   it("links the Various Artists entity (creating it if absent) and stores contents", async () => {

@@ -4,7 +4,10 @@ import { requireAdmin, requireAdminUserId } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { withRequestContext } from "@/lib/log/context";
 import { prismaErrorResponse } from "@/lib/prisma-error";
-import { DANGLING_PRODUCT_REFERENCE_ERROR } from "@/lib/product-errors";
+import {
+  DANGLING_PRODUCT_REFERENCE_ERROR,
+  DANGLING_SUPPLIER_REFERENCE_ERROR,
+} from "@/lib/product-errors";
 import { parseProductInput, toProductData } from "@/lib/product-input";
 import { resolveArtists, resolveVariousArtists } from "@/lib/resolve-artists";
 import { resolveGenres } from "@/lib/resolve-genres";
@@ -69,6 +72,22 @@ export async function POST(req: Request) {
         { error: "Selected genre no longer exists" },
         { status: 400 },
       );
+    }
+
+    // A dangling supplierId gets its own pre-check and its own distinct
+    // message — unlike label/productType, whose nested-connect P2025 is
+    // still handled generically below — specifically so the client (see
+    // ProductForm.tsx's remembered-supplier handling) can tell "the
+    // supplier is dangling" apart from any other dangling reference without
+    // guessing from a shared message.
+    if (parsed.data.supplierId) {
+      const supplier = await db.supplier.findUnique({ where: { id: parsed.data.supplierId } });
+      if (!supplier) {
+        return NextResponse.json(
+          { error: DANGLING_SUPPLIER_REFERENCE_ERROR },
+          { status: 400 },
+        );
+      }
     }
 
     try {
