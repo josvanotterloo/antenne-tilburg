@@ -305,7 +305,17 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1344 tests as of
+Done — Vitest runner + `run-tests` skill in place; 1375 tests as of
+`feature/remember-supplier` (+31 net over the 1344-test
+`chore/remove-product-cover-image` baseline: `lib/supplier-memory.ts`,
+`lib/resolve-supplier.ts`, and `lib/product-errors.ts`'s own test files,
+plus the new `describe("remembered supplier")` block in
+`ProductForm.test.tsx` and three new `products.test.ts` cases for the
+supplier pre-check. The Combobox/MultiCombobox focus/blur rework that
+came up during this branch's review and browser-check rounds was split
+out to `feature/combobox-focus` (parked, not merged — see Platform/tech
+debt above) and contributes no tests here. See
+`docs/features/remember-supplier.md`), 2026-12-04. 1344 tests as of
 `chore/remove-product-cover-image` (-7 net vs. the 1351-test
 `feature/admin-add-product-landing` baseline — the dedicated cover-image
 tests removed in `lib/product-input.test.ts` (1),
