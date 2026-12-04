@@ -120,6 +120,12 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   );
   const [contents, setContents] = useState(product?.contents ?? defaults.contents);
   const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
+  // Shown next to the Supplier field after a dangling remembered supplier is
+  // cleared (see handleSubmit). Cleared as soon as a supplier is picked or
+  // after a successful save — never tied to the generic error banner, since
+  // the server's message is ambiguous (label, product type, or supplier) and
+  // this notice must stay true in all three cases.
+  const [supplierNotice, setSupplierNotice] = useState(false);
 
   // Returns the create form to the same state a fresh mount starts in, so
   // the admin can add the next product without re-picking the common
@@ -266,6 +272,7 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         ) {
           writeRememberedSupplier(null);
           setSupplier(null);
+          setSupplierNotice(true);
           return null;
         }
         throw err;
@@ -277,6 +284,7 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
       // Only remembered when one was actually picked — saving with none
       // selected leaves a previously remembered value untouched.
       if (supplier) writeRememberedSupplier(supplier);
+      setSupplierNotice(false);
       const artistDisplay = isVariousArtists
         ? t("productForm.variousArtists", locale)
         : artists.map((a) => a.name).join(" / ");
@@ -437,7 +445,10 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
           label={supplierFieldLabel}
           endpoint="/api/admin/suppliers"
           value={supplier}
-          onChange={setSupplier}
+          onChange={(option) => {
+            setSupplier(option);
+            setSupplierNotice(false);
+          }}
           allowCreate={false}
           labels={{
             searchError: comboboxSearchError,
@@ -445,6 +456,11 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
             placeholder: comboboxSelectPlaceholder(supplierFieldLabel),
           }}
         />
+        {supplierNotice && (
+          <p role="status" className="text-xs text-admin-ink-muted">
+            {t("productForm.rememberedSupplierUnavailable", locale)}
+          </p>
+        )}
       </Field>
 
       <Field label={t("productForm.condition", locale)}>

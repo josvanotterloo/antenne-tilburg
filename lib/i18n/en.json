@@ -77,6 +77,7 @@
   "productForm.quantityHintEdit": "Derived from stock transactions — 0 hides the product from the shop.",
   "productForm.quantity": "Quantity",
   "productForm.quantityHintCreate": "0 hides the product from the shop until stock is added.",
+  "productForm.rememberedSupplierUnavailable": "The remembered supplier couldn't be used. Pick a supplier and save again.",
   "productForm.catalogNumber": "Catalog number",
   "productForm.description": "Description",
   "productForm.uploading": "Uploading…",

@@ -40,14 +40,19 @@ the last-used supplier **per browser**, in create mode only.
   - If the save fails with exactly `DANGLING_PRODUCT_REFERENCE_ERROR` *and*
     the currently selected supplier is still exactly the remembered one,
     the stored value and the field are cleared, focus moves to the
-    now-empty Supplier field, and no error banner is shown — the admin
-    never chose that supplier themselves, so there's nothing for them to
-    read an error about, and the empty, focused field is itself the
-    signal that something changed. Every other entered field is left
-    exactly as typed. Any other failure (including this same message from
-    an unrelated dangling label/product type, or a manually picked
-    supplier that happens to be the one causing it) falls through to the
-    existing, unchanged generic error banner.
+    now-empty Supplier field, and a short, calm `role="status"` notice
+    appears next to it (neutral styling, not the error style) — the admin
+    never chose that supplier themselves, so this is deliberately not the
+    generic error banner. The notice's text never claims the supplier was
+    deleted, since the server's message is ambiguous between a dangling
+    label, product type, or supplier — it only says the remembered
+    supplier couldn't be used and asks the admin to pick one and save
+    again, which stays true in all three cases. It disappears as soon as
+    a supplier is picked, or after a successful save. Every other entered
+    field is left exactly as typed. Any other failure (including this
+    same message from an unrelated dangling label/product type, or a
+    manually picked supplier that happens to be the one causing it) falls
+    through to the existing, unchanged generic error banner instead.
 
 ## Kept
 - Edit mode ignores the remembered supplier completely — an existing
@@ -75,10 +80,11 @@ shape, so there's no way to express "the remembered supplier pre-fills
 the next Add Product form" as a meaningful scenario at that layer. The
 component tests below are the correct and only meaningful coverage.
 
-## No new i18n keys
-Nothing new is shown to the user — same Supplier field, same combobox
-labels, same (pre-existing) error text. `lib/i18n/{nl,en}.json` are
-untouched.
+## i18n
+One new key pair, `productForm.rememberedSupplierUnavailable`, in both
+`lib/i18n/nl.json` and `en.json` — the dangling-supplier status notice's
+text. Everything else is unchanged — same Supplier field, same combobox
+labels, same (pre-existing) generic error text.
 
 ## Tests
 - `lib/supplier-memory.test.ts` (new): valid round-trip; missing key,
@@ -95,9 +101,10 @@ untouched.
   in edit mode; not overwritten by a label's default-supplier prefill;
   a successful save with a supplier selected remembers it; a successful
   save with no supplier selected leaves a previously remembered value
-  unchanged; a dangling remembered supplier clears + focuses the field
-  with no alert and keeps every other entered field; a dangling-reference
-  failure that doesn't match the remembered supplier still shows the
-  existing generic alert unchanged (regression guard).
+  unchanged; a dangling remembered supplier clears + focuses the field,
+  shows the calm status notice (and no alert), keeps every other entered
+  field, and the notice disappears once a supplier is picked; a
+  dangling-reference failure that doesn't match the remembered supplier
+  still shows the existing generic alert unchanged (regression guard).
 - Full suite: 1368 tests (+24 net over the 1344-test
   `chore/remove-product-cover-image` baseline). `tsc` + lint clean.

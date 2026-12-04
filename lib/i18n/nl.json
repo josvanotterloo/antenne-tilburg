@@ -77,6 +77,7 @@
   "productForm.quantityHintEdit": "Afgeleid van voorraadtransacties — 0 verbergt het product in de winkel.",
   "productForm.quantity": "Aantal",
   "productForm.quantityHintCreate": "0 verbergt het product in de winkel totdat er voorraad is toegevoegd.",
+  "productForm.rememberedSupplierUnavailable": "De onthouden leverancier kon niet worden gebruikt. Kies een leverancier en sla opnieuw op.",
   "productForm.catalogNumber": "Catalogusnummer",
   "productForm.description": "Beschrijving",
   "productForm.uploading": "Uploaden…",

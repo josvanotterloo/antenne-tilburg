@@ -833,7 +833,7 @@ describe("ProductForm", () => {
       expect(readRememberedSupplier()).toEqual({ id: "s9", name: "Remembered Distro" });
     });
 
-    it("clears, unfocuses no one else, and focuses a dangling remembered supplier on a failed save — no alert, other fields kept", async () => {
+    it("clears, focuses, and shows a calm status notice (no alert) for a dangling remembered supplier on a failed save — other fields kept", async () => {
       const user = userEvent.setup();
       writeRememberedSupplier({ id: "s9", name: "Remembered Distro" });
       vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -849,6 +849,9 @@ describe("ProductForm", () => {
         }
         if (url.startsWith("/api/admin/product-types")) {
           return new Response(JSON.stringify([{ id: "t1", name: "LP" }]));
+        }
+        if (url.startsWith("/api/admin/suppliers")) {
+          return new Response(JSON.stringify([{ id: "s1", name: "Beta Distro" }]));
         }
         if (url === "/api/admin/products") {
           return new Response(
@@ -880,9 +883,17 @@ describe("ProductForm", () => {
       expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveFocus();
       expect(readRememberedSupplier()).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(screen.queryByRole("status")).toBeNull();
+      const notice = screen.getByRole("status");
+      expect(notice).toHaveTextContent(
+        "De onthouden leverancier kon niet worden gebruikt. Kies een leverancier en sla opnieuw op.",
+      );
       expect(screen.getByRole("textbox", { name: /titel/i })).toHaveValue("Torus");
       expect(screen.getByRole("spinbutton", { name: /prijs/i })).toHaveValue(24.99);
+
+      // Goes away as soon as a supplier is picked.
+      await user.click(screen.getByRole("combobox", { name: /leverancier/i }));
+      await user.click(await screen.findByRole("option", { name: "Beta Distro" }));
+      expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("still shows the generic alert for a dangling-reference failure that doesn't match the remembered supplier", async () => {
