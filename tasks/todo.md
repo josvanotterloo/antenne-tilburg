@@ -151,6 +151,10 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       state hook before merge.** Change 5 (the Playwright smoke test) is
       now merged (2026-12-05), so that precondition is met — the
       remaining blocker is the shared state hook refactor.
+- [ ] **Supplier near-duplicate protection** (`normalizedName` +
+      `findDuplicateByNormalizedName`, same shape as the 2026-10-18
+      reference-entity work), then optionally enable `allowCreate` for
+      Supplier. Only if DJ DMDN wants inline supplier create.
 - [ ] **`glob`/`minimatch` Dependabot findings (medium), not fixed — need an
       `overrides` entry, declined for now (2026-12-05).** `glob@13.0.7`
       (GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c) is capped below the

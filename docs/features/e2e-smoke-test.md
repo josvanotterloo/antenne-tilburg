@@ -47,8 +47,14 @@ below, this round); HTML report / trace-viewer wiring.
     (reading `DATABASE_URL` from the environment, same as the app), with a
     unique name per run. This is the *only* fixture created outside the
     browser: `Combobox`'s `allowCreate={false}` on the Supplier field (the
-    only field set that way) means it genuinely cannot be quick-added
-    through the UI — verified in code before relying on it.
+    only field set that way) means inline create isn't enabled for it — no
+    reason for that choice is documented anywhere (checked git history and
+    every doc that touches it). Suppliers are created today at Catalog ->
+    Suppliers; enabling inline create would currently let near-duplicates
+    through (e.g. "Clone" vs "clone"), since Supplier lacks the
+    `normalizedName` dedupe check the other reference entities
+    (Artist/Label/Genre/Product Type) have — see `tasks/todo.md`'s
+    Platform/tech-debt section.
   - Creates its Artist/Label/Genre fixtures for real, through each field's
     own quick-add row (unique name per run) — exercises the real
     `POST /api/admin/{artists,labels,genres}` endpoints rather than
