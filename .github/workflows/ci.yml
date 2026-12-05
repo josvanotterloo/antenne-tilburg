@@ -126,3 +126,110 @@ jobs:
       # Canonical full-suite entry point — same script the run-tests skill uses.
       - name: Run full test suite
         run: bash scripts/run-tests.sh
+
+  # First real-browser layer (see docs/features/e2e-smoke-test.md) — kept
+  # separate from `ci` and `npm-audit` so its own failure domain (a build +
+  # a running server + a real browser) never blocks either of them. Only on
+  # a push to master, not every push/PR: this is the slowest job and the
+  # smoke-tested journey changes far less often than the rest of the app.
+  e2e-smoke:
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: antenne_tilburg_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d antenne_tilburg_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+      NEXTAUTH_URL: ${{ secrets.NEXTAUTH_URL }}
+      EMAIL_ENCRYPTION_KEY: ${{ secrets.EMAIL_ENCRYPTION_KEY }}
+      # Deliberately empty, not unset: lib/email/send.ts only reads these
+      # inside sendEmail(), never at import time, and this spec never
+      # triggers a send — verified in docs/features/e2e-smoke-test.md.
+      RESEND_API_KEY: ""
+      SENTRY_DSN: ""
+      PLAYWRIGHT_BASE_URL: "http://localhost:3000"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # No new repository secrets: db:seed only needs these two env vars to
+      # be non-empty strings, it never checks them against a stored value
+      # (see lib/seed-users.ts) — so each run gets its own, never committed.
+      - name: Generate ephemeral admin passwords
+        run: |
+          echo "SEED_ADMIN_SHOP_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+          echo "SEED_ADMIN_DEV_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Enable pg_trgm
+        run: psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      - name: Seed the database
+        run: npm run db:seed
+
+      - name: Build
+        run: npm run build
+
+      - name: Start the server
+        run: npm run start & echo $! > server.pid
+
+      # Bounded, loud failure — never an unbounded or silently-swallowed
+      # wait: if the server never comes up, this step fails the job with a
+      # clear message instead of the later Playwright step timing out with
+      # a confusing connection-refused error.
+      - name: Wait for the server to be ready
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fs "$PLAYWRIGHT_BASE_URL" > /dev/null; then
+              echo "Server is up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Server did not become ready within 30s" >&2
+          exit 1
+
+      - name: Run Playwright smoke test
+        run: npm run test:e2e
+
+      - name: Stop the server
+        if: always()
+        run: kill "$(cat server.pid)" || true

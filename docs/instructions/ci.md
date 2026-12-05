@@ -7,6 +7,9 @@
 full test suite (`scripts/run-tests.sh`, the same script the run-tests
 skill uses).
 
+A third job, `e2e-smoke`, runs only on a push to `master` — see
+`docs/features/e2e-smoke-test.md`.
+
 ## Security scanning
 
 Two gates run right after ESLint, before anything touches the database:
@@ -59,6 +62,13 @@ Settings → Secrets and variables → Actions → New repository secret:
 
 These are throwaway CI values — they must not be production credentials.
 The `DATABASE_URL` points at the workflow's own service container.
+
+The `e2e-smoke` job (see `docs/features/e2e-smoke-test.md`) needs **no new
+secrets** — it reuses these same four and generates its own ephemeral
+`SEED_ADMIN_SHOP_PASSWORD`/`SEED_ADMIN_DEV_PASSWORD` per run (`openssl rand
+-hex 16`, written to `$GITHUB_ENV`), since `db:seed` only requires those two
+env vars to be non-empty strings — it never checks them against a stored
+value.
 
 ## Optional production env vars
 

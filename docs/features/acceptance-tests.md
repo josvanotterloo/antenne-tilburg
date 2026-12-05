@@ -58,6 +58,16 @@ automation, no HTTP server:
   test in this repo already uses), then the real, unauthenticated `GET
   /api/catalog`.
 
+This layer stays browser-free by design — that reasoning hasn't changed.
+A separate, much smaller real-browser layer exists now too, for the one
+journey where this layer's reach (and the full Vitest/jsdom suite more
+generally) has already proven insufficient: `e2e/admin-add-product.spec.ts`
+(Playwright), documented in `docs/features/e2e-smoke-test.md`. The two
+don't overlap — this layer's `admin-product` scenario still only checks
+the request/response contract; the Playwright spec is the only place a
+real click-through of the Add Product form, in a real browser, is
+exercised.
+
 ## Fakes reflect real filtering behavior, not just canned data
 
 Where a scenario's whole point is "only the right rows come back," the
