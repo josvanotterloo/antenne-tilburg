@@ -64,6 +64,15 @@ describe("POST /api/admin/artists", () => {
     expect(res.status).toBe(201);
   });
 
+  it("forces the name to capitals on create (DJ DMDN requirement)", async () => {
+    vi.mocked(db.artist.create).mockResolvedValue({ id: "a1", name: "JEFF MILLS" } as never);
+    const res = await POST(postReq("jeff mills"));
+    expect(res.status).toBe(201);
+    expect(db.artist.create).toHaveBeenCalledWith({
+      data: { name: "JEFF MILLS", normalizedName: "jeff mills" },
+    });
+  });
+
   it("rejects a normalized-duplicate artist name with 409", async () => {
     vi.mocked(db.artist.findFirst).mockResolvedValue({ id: "existing" } as never);
     const res = await POST(postReq("VRIL"));

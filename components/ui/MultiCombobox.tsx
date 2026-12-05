@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { apiSend } from "@/lib/api-client";
 import { useAsyncAction } from "@/lib/use-async-action";
 import type { ComboboxLabels, ComboboxOption } from "@/components/ui/Combobox";
+import { forceCapitals } from "@/lib/force-capitals";
 
 // Adds the two chip-only actions (reorder, remove) to Combobox's label set —
 // all still optional, so every existing caller keeps the current English
@@ -24,6 +25,12 @@ export interface MultiComboboxProps {
   id?: string;
   required?: boolean;
   labels?: MultiComboboxLabels;
+  // Forces the quick-add name to capitals, both in the "+ Add" row text and
+  // the POST body (DJ DMDN requirement) — Artists only. Default false: this
+  // component is also used for Genres, which must stay unaffected. Doesn't
+  // rework the live query/filter state itself — see force-capitals.ts and
+  // docs/features/uppercase-names.md for why.
+  uppercaseQuickAdd?: boolean;
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -42,6 +49,7 @@ export function MultiCombobox({
   id,
   required,
   labels,
+  uppercaseQuickAdd,
 }: MultiComboboxProps) {
   const listboxId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -123,8 +131,9 @@ export function MultiCombobox({
   }
 
   function quickAdd() {
-    const name = query.trim();
-    if (!name || busy) return;
+    const rawName = query.trim();
+    if (!rawName || busy) return;
+    const name = uppercaseQuickAdd ? forceCapitals(rawName) : rawName;
     run(async () => {
       const created = await apiSend<ComboboxOption>(endpoint, {
         method: "POST",
@@ -288,9 +297,14 @@ export function MultiCombobox({
                 highlight === selectable.length ? "bg-admin-raised" : ""
               }`}
             >
-              {labels?.quickAdd
-                ? labels.quickAdd(query.trim())
-                : `+ Add "${query.trim()}"`}
+              {(() => {
+                const previewName = uppercaseQuickAdd
+                  ? forceCapitals(query.trim())
+                  : query.trim();
+                return labels?.quickAdd
+                  ? labels.quickAdd(previewName)
+                  : `+ Add "${previewName}"`;
+              })()}
             </li>
           )}
         </ul>

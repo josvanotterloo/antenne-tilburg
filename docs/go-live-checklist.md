@@ -41,6 +41,15 @@ numbering in `docs/qa/` (see `go-live-persistence-note.md`, now outdated).
 
 ## Data
 - [ ] Legacy migration against the production database.
+- [ ] `scripts/uppercase-names.ts --apply --confirm-db=<name>` against
+      production, right after the legacy migration — **take a database
+      backup first**. See `docs/features/uppercase-names.md` for the exact
+      steps. Re-run after any fresh legacy import (see "Fresh legacy dump +
+      a rerun at cutover" below) — a re-import brings in rows through the
+      same import path, which is already uppercase for Artist names, but a
+      re-run of this script is still the way to resync
+      `Product.primaryArtistName` and catch anything the import's own
+      dedup missed.
 - [ ] Subscriber email encryption backfill.
 - [ ] Copy blog images into the uploads directory.
 - [ ] `customer-orders.md` stays a file for launch — revisit moving it into

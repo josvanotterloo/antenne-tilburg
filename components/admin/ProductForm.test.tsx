@@ -61,6 +61,16 @@ describe("ProductForm", () => {
     expect(screen.getByRole("button", { name: /add product/i })).toBeInTheDocument();
   });
 
+  it("forces typed catalogue numbers to capitals, as you type (DJ DMDN requirement)", async () => {
+    const user = userEvent.setup();
+    render(<ProductForm locale="NL" />);
+    const input = screen.getByRole("textbox", { name: /catalogusnummer/i });
+
+    await user.type(input, "zr-001");
+
+    expect(input).toHaveValue("ZR-001");
+  });
+
   it("renders every field of the product", () => {
     render(<ProductForm locale="NL" />);
 
@@ -642,6 +652,16 @@ describe("ProductForm", () => {
     expect(screen.getByPlaceholderText(/surgeon, regis/i)).toBeInTheDocument();
   });
 
+  it("forces typed release-artist text to capitals, as you type (DJ DMDN requirement)", async () => {
+    const user = userEvent.setup();
+    render(<ProductForm locale="NL" />);
+
+    await user.click(screen.getByRole("checkbox", { name: /diverse artiesten/i }));
+    await user.type(screen.getByPlaceholderText(/surgeon, regis/i), "surgeon, regis");
+
+    expect(screen.getByPlaceholderText(/surgeon, regis/i)).toHaveValue("SURGEON, REGIS");
+  });
+
   it("unchecking Various Artists after checking clears contents and restores an empty artist combobox", async () => {
     const user = userEvent.setup();
     render(<ProductForm locale="NL" />);
@@ -679,7 +699,8 @@ describe("ProductForm", () => {
       (fetchMock.mock.calls[0][1] as RequestInit).body as string,
     );
     expect(body.isVariousArtists).toBe(true);
-    expect(body.contents).toBe("Surgeon, Regis");
+    // Forced to capitals as you type (DJ DMDN requirement).
+    expect(body.contents).toBe("SURGEON, REGIS");
   });
 
   it("never prefills supplier when editing an existing product, even with no supplier set", async () => {

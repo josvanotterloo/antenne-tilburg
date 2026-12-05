@@ -212,6 +212,35 @@ describe("ReferenceSection", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/^opgeslagen\.$/i);
   });
 
+  it("forces the new-item name to capitals as you type when uppercaseName is set (Artists only)", async () => {
+    const user = userEvent.setup();
+    setup({ uppercaseName: true });
+
+    await user.type(screen.getByRole("textbox", { name: /genre toevoegen/i }), "jeff mills");
+
+    expect(screen.getByRole("textbox", { name: /genre toevoegen/i })).toHaveValue("JEFF MILLS");
+  });
+
+  it("leaves the new-item name untouched when uppercaseName is absent (Labels/Genres/Product Types default)", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.type(screen.getByRole("textbox", { name: /genre toevoegen/i }), "jeff mills");
+
+    expect(screen.getByRole("textbox", { name: /genre toevoegen/i })).toHaveValue("jeff mills");
+  });
+
+  it("forces an edited name to capitals as you type when uppercaseName is set (Artists only)", async () => {
+    const user = userEvent.setup();
+    setup({ uppercaseName: true });
+
+    await user.click(screen.getAllByRole("button", { name: /^bewerken$/i })[0]);
+    const editInput = screen.getByRole("textbox", { name: /bewerken ambient/i });
+    await user.type(editInput, " mix");
+
+    expect(editInput).toHaveValue("AMBIENT MIX");
+  });
+
   it("removes a deleted item and decrements the total", async () => {
     const user = userEvent.setup();
     setup({ initialItems: [{ id: "1", name: "Ambient", productCount: 0 }] });

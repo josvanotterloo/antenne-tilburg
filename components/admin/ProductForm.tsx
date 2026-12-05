@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n/t";
 import { conditionLabel } from "@/lib/i18n/enum-labels";
 import { Combobox, type ComboboxOption } from "@/components/ui/Combobox";
 import { MultiCombobox } from "@/components/ui/MultiCombobox";
+import { useCaretPreservingUppercase } from "@/components/ui/use-caret-preserving-uppercase";
 import { Field } from "@/components/admin/Field";
 import { AdjustStockForm } from "@/components/admin/AdjustStockForm";
 
@@ -97,6 +98,10 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   const [catalogNumber, setCatalogNumber] = useState(
     product?.catalogNumber ?? defaults.catalogNumber,
   );
+  // Forced to capitals as you type (DJ DMDN requirement) — see
+  // use-caret-preserving-uppercase.ts.
+  const { ref: catalogNumberRef, onChange: handleCatalogNumberChange } =
+    useCaretPreservingUppercase<HTMLInputElement>(catalogNumber, setCatalogNumber);
   const [label, setLabel] = useState<ComboboxOption | null>(
     product?.label ?? defaults.label,
   );
@@ -119,6 +124,10 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     product?.isVariousArtists ?? defaults.isVariousArtists,
   );
   const [contents, setContents] = useState(product?.contents ?? defaults.contents);
+  // Forced to capitals as you type (DJ DMDN requirement) — see
+  // use-caret-preserving-uppercase.ts.
+  const { ref: contentsRef, onChange: handleContentsChange } =
+    useCaretPreservingUppercase<HTMLTextAreaElement>(contents, setContents);
   const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
   // Shown next to the Supplier field after a dangling remembered supplier is
   // cleared (see handleSubmit). Cleared as soon as a supplier is picked or
@@ -349,6 +358,7 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
             selected={artists}
             onChange={setArtists}
             required
+            uppercaseQuickAdd
             labels={{
               ...multiComboboxLabels,
               placeholder: t("productForm.artistsPlaceholder", locale),
@@ -374,8 +384,9 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         >
           <textarea
             id="contents"
+            ref={contentsRef}
             value={contents}
-            onChange={(e) => setContents(e.target.value)}
+            onChange={handleContentsChange}
             placeholder="Surgeon, Regis, Author, The Envoy"
             rows={2}
             className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
@@ -558,8 +569,9 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
       <Field label={t("productForm.catalogNumber", locale)} htmlFor="catalog-number">
         <input
           id="catalog-number"
+          ref={catalogNumberRef}
           value={catalogNumber}
-          onChange={(e) => setCatalogNumber(e.target.value)}
+          onChange={handleCatalogNumberChange}
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
         />
       </Field>

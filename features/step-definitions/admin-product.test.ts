@@ -49,6 +49,15 @@ vi.mock("@/lib/db", () => {
         async ({ where }: { where: { id: { in: string[] } } }) =>
           where.id.in.map((id) => ARTISTS[id]).filter(Boolean),
       ),
+      // No duplicate by default — the forced-capitals scenario quick-adds a
+      // fresh artist and must not trip the dedupe guard.
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async ({ data }: { data: { name: string; normalizedName: string } }) => {
+        const id = `a${++seq}`;
+        const row = { id, name: data.name };
+        ARTISTS[id] = row;
+        return row;
+      }),
     },
     genre: {
       findMany: vi.fn(
@@ -94,6 +103,12 @@ vi.mock("@/lib/db", () => {
   return { db };
 });
 
+// Only the artists route's own POST wrapper needs this (the fuzzy "did you
+// mean" hint) — not exercised by this feature's scenarios.
+vi.mock("@/lib/artist-fuzzy-match", () => ({
+  findSimilarArtists: vi.fn(async () => []),
+}));
+
 vi.mock("@/lib/stock", () => ({
   // Route-level fake, not a re-implementation of the real ledger engine —
   // that has its own full unit coverage in lib/stock.test.ts (Task 2). This
@@ -121,6 +136,7 @@ vi.mock("@/lib/stock", () => ({
 import { requireAdmin } from "@/lib/api-auth";
 import { POST } from "@/app/api/admin/products/route";
 import { POST as adjustProduct } from "@/app/api/admin/products/[id]/adjust/route";
+import { POST as createArtist } from "@/app/api/admin/artists/route";
 import { GET } from "@/app/api/catalog/route";
 
 const feature = await loadFeature("features/admin-product.feature");
@@ -230,4 +246,52 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
       expect(body.products[0].title).toBe("Torus");
     });
   });
+
+  Scenario(
+    "Forced capitals — a lowercase artist and catalogue number are stored and shown in capitals",
+    ({ Given, When, Then }) => {
+      let newArtistId = "";
+
+      Given("an admin is logged in", async () => {
+        expect(await requireAdmin()).toBeNull();
+      });
+
+      When("they quick-add a new artist with a lowercase name", async () => {
+        const res = await createArtist(
+          new Request("http://localhost/api/admin/artists", {
+            method: "POST",
+            body: JSON.stringify({ name: "jeff mills" }),
+          }),
+        );
+        expect(res.status).toBe(201);
+        const body = await res.json();
+        // Forced to capitals on save (DJ DMDN requirement), by the route
+        // itself — not re-applied here.
+        expect(body.name).toBe("JEFF MILLS");
+        newArtistId = body.id;
+      });
+
+      When("they submit a new product form with that artist and a lowercase catalogue number", async () => {
+        const res = await POST(
+          new Request("http://localhost/api/admin/products", {
+            method: "POST",
+            body: JSON.stringify({
+              ...VALID_PRODUCT,
+              artistIds: [newArtistId],
+              catalogNumber: "zr-002",
+            }),
+          }),
+        );
+        expect(res.status).toBe(201);
+      });
+
+      Then("the catalog shows the artist name and catalogue number in capitals", async () => {
+        const res = await GET(new Request("http://localhost/api/catalog"));
+        const body = await res.json();
+        expect(body.products).toHaveLength(1);
+        expect(body.products[0].artists).toEqual([{ id: newArtistId, name: "JEFF MILLS" }]);
+        expect(body.products[0].catalogNumber).toBe("ZR-002");
+      });
+    },
+  );
 });

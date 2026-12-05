@@ -1,6 +1,8 @@
 // Shared validation/normalization for product create + update. Pure and
 // framework-free so it can be unit-tested and reused by POST and PATCH.
 
+import { forceCapitals } from "@/lib/force-capitals";
+
 export interface ProductInput {
   artistIds: string[];
   title: string;
@@ -120,7 +122,7 @@ export function parseProductInput(body: unknown): ParseResult {
     data: {
       artistIds,
       title,
-      catalogNumber: str(b.catalogNumber) || null,
+      catalogNumber: forceCapitals(str(b.catalogNumber)) || null,
       labelId,
       genreIds,
       productTypeId,
@@ -129,7 +131,7 @@ export function parseProductInput(body: unknown): ParseResult {
       price: String(price),
       description: str(b.description) || null,
       isVariousArtists,
-      contents: isVariousArtists ? str(b.contents) || null : null,
+      contents: isVariousArtists ? forceCapitals(str(b.contents)) || null : null,
       quantity,
     },
   };

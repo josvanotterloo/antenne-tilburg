@@ -72,9 +72,12 @@ export type CountField = "products" | "productArtists" | "productGenres";
 
 export function collectionHandlers(
   delegate: ReferenceDelegate,
-  options: { countField?: CountField } = {},
+  options: { countField?: CountField; transformName?: (name: string) => string } = {},
 ) {
   const countField = options.countField ?? "products";
+  // Opt-in only — default identity, so Label/Genre/Product Type are
+  // unaffected. Artist's own route passes forceCapitals here.
+  const transformName = options.transformName ?? ((name: string) => name);
 
   // Typeahead search: ?q= filters by name (case-insensitive substring);
   // results are alphabetical, capped at SEARCH_LIMIT, each carrying the
@@ -101,10 +104,11 @@ export function collectionHandlers(
     return withRequestContext(req, async () => {
       const adminCheck = await requireAdminUserId();
       if (adminCheck.denied) return adminCheck.denied;
-      const name = readName(await req.json().catch(() => null));
-      if (!name) {
+      const rawName = readName(await req.json().catch(() => null));
+      if (!rawName) {
         return NextResponse.json({ error: "Name is required" }, { status: 400 });
       }
+      const name = transformName(rawName);
       if (await findDuplicateByNormalizedName(delegate, name)) {
         logEvent({
           event: "admin.mutation",

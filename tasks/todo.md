@@ -150,7 +150,14 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] **`feature/combobox-focus`: 4 review rounds, parked; needs a shared
       state hook before merge.** Change 5 (the Playwright smoke test) is
       now merged (2026-12-05), so that precondition is met — the
-      remaining blocker is the shared state hook refactor.
+      remaining blocker is the shared state hook refactor. **Merge-conflict
+      surface grew again on `feature/force-capitals` (2026-12-05):**
+      `MultiCombobox.tsx`'s `quickAdd()` function and the surrounding
+      render code (the "+ Add" row) now also changed on this branch, in
+      the same functions `feature/combobox-focus` already rewrote for its
+      focus/blur fix — expect a manual rebase when it's eventually merged.
+      `Combobox.tsx` itself was untouched this time (Artist never uses it,
+      only `MultiCombobox`).
 - [ ] **Supplier near-duplicate protection** (`normalizedName` +
       `findDuplicateByNormalizedName`, same shape as the 2026-10-18
       reference-entity work), then optionally enable `allowCreate` for
@@ -334,7 +341,18 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1381 tests as of
+Done — Vitest runner + `run-tests` skill in place; 1426 tests as of
+`feature/force-capitals` (+45 net over the 1381-test
+`feature/e2e-add-product-smoke` baseline: `lib/force-capitals.test.ts`,
+`lib/uppercase-names.test.ts`, `components/ui/
+use-caret-preserving-uppercase.test.tsx`, plus new/updated cases across
+`lib/product-input.test.ts`, `lib/reference-crud.test.ts`,
+`app/api/admin/artists/route.test.ts` and `[id]/route.test.ts`,
+`lib/resolve-artists.test.ts`, `app/api/admin/products/products.test.ts`,
+`components/admin/ProductForm.test.tsx`, `components/ui/
+MultiCombobox.test.tsx`, `components/admin/ReferenceSection.test.tsx`, and
+a new scenario in `features/admin-product.feature`. See
+`docs/features/uppercase-names.md`), 2026-12-05. 1381 tests as of
 `feature/e2e-add-product-smoke` (+6 net over the 1375-test
 `feature/remember-supplier` baseline: `lib/assert-scratch-database.ts`'s
 own 6-case test file. The Combobox debounce fix and the new Playwright

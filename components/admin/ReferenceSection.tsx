@@ -9,6 +9,8 @@ import { useAsyncAction } from "@/lib/use-async-action";
 import { SEARCH_RESULT_CAP } from "@/lib/reference-items";
 import { t, tCount } from "@/lib/i18n/t";
 import { Combobox, type ComboboxOption } from "@/components/ui/Combobox";
+import { useCaretPreservingUppercase } from "@/components/ui/use-caret-preserving-uppercase";
+import { forceCapitals } from "@/lib/force-capitals";
 
 export interface ReferenceItem {
   id: string;
@@ -29,6 +31,7 @@ export function ReferenceSection({
   initialTotal,
   supplierEndpoint,
   productLinkParam,
+  uppercaseName,
   locale,
 }: {
   title: string;
@@ -47,6 +50,13 @@ export function ReferenceSection({
   // Query param this entity's product count links to on /admin/catalog
   // (lib/catalog.ts's CatalogFilters already supports all four).
   productLinkParam?: "artistId" | "genreId" | "labelId" | "productTypeId";
+  // Forces the new/edit name inputs to capitals as you type (DJ DMDN
+  // requirement) — Artists only. Default false/absent: this component is
+  // shared by Labels/Genres/Product Types too, and they must stay
+  // unaffected. The server already enforces this independently
+  // (app/api/admin/artists/route.ts's transformName) — this is the
+  // as-you-type half, not the only enforcement.
+  uppercaseName?: boolean;
   locale: AdminLocale;
 }) {
   const { error, run } = useAsyncAction();
@@ -58,6 +68,12 @@ export function ReferenceSection({
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  // Hooks run unconditionally (React's rules); only used when uppercaseName
+  // is set — see the prop's own comment.
+  const { ref: newNameRef, onChange: handleNewNameChange } =
+    useCaretPreservingUppercase<HTMLInputElement>(newName, setNewName);
+  const { ref: editNameRef, onChange: handleEditNameChange } =
+    useCaretPreservingUppercase<HTMLInputElement>(editName, setEditName);
   const [newSupplier, setNewSupplier] = useState<ComboboxOption | null>(null);
   const [editSupplier, setEditSupplier] = useState<ComboboxOption | null>(null);
 
@@ -255,8 +271,9 @@ export function ReferenceSection({
 
         <form onSubmit={handleAdd} className="flex gap-2">
           <input
+            ref={uppercaseName ? newNameRef : undefined}
             value={newName}
-            onChange={(e) => setNewName(e.target.value)}
+            onChange={uppercaseName ? handleNewNameChange : (e) => setNewName(e.target.value)}
             placeholder={addPlaceholder}
             aria-label={addPlaceholder}
             className="flex-1 rounded border border-admin-hairline bg-admin-bg px-2 py-1 text-sm"
@@ -299,10 +316,13 @@ export function ReferenceSection({
             onClick={() => createItem(query.trim())}
             className="mt-3 text-sm text-admin-ink underline"
           >
+            {/* Display only — the server forces capitals on save
+                regardless (app/api/admin/artists/route.ts's transformName);
+                shown here so the preview matches what's actually created. */}
             {locale === "EN" ? (
-              <>Add &quot;{query.trim()}&quot;</>
+              <>Add &quot;{uppercaseName ? forceCapitals(query.trim()) : query.trim()}&quot;</>
             ) : (
-              <>&quot;{query.trim()}&quot; toevoegen</>
+              <>&quot;{uppercaseName ? forceCapitals(query.trim()) : query.trim()}&quot; toevoegen</>
             )}
           </button>
         ) : (
@@ -319,8 +339,11 @@ export function ReferenceSection({
                 {editingId === item.id ? (
                   <>
                     <input
+                      ref={uppercaseName ? editNameRef : undefined}
                       value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
+                      onChange={
+                        uppercaseName ? handleEditNameChange : (e) => setEditName(e.target.value)
+                      }
                       aria-label={`${t("common.edit", locale)} ${item.name}`}
                       className="flex-1 rounded border border-admin-hairline px-2 py-1"
                     />

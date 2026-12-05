@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { collectionHandlers, type ReferenceDelegate } from "@/lib/reference-crud";
 import { findSimilarArtists } from "@/lib/artist-fuzzy-match";
+import { forceCapitals } from "@/lib/force-capitals";
 
 // GET (typeahead) and POST (create) never touch the products relation, so the
 // generic factory applies unchanged even though Artist<->Product is a
@@ -10,9 +11,11 @@ import { findSimilarArtists } from "@/lib/artist-fuzzy-match";
 // Genre/ProductType use — countField picks the right relation so the
 // typeahead's productCount reflects productArtists, not products. Rename
 // (PATCH) and delete (DELETE) need bespoke handling — see ./[id]/route.ts.
+// transformName: forceCapitals is Artist-only (DJ DMDN requirement) — Label/
+// Genre/Product Type never pass this option, so they stay unaffected.
 const { GET, POST: createArtist } = collectionHandlers(
   db.artist as unknown as ReferenceDelegate,
-  { countField: "productArtists" },
+  { countField: "productArtists", transformName: forceCapitals },
 );
 export { GET };
 

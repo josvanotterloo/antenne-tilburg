@@ -143,7 +143,22 @@ describe("parseProductInput", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.data.artistIds).toEqual([]);
-    expect(result.data.contents).toBe("Surgeon, Regis");
+    // Forced to capitals on save (DJ DMDN requirement) — see force-capitals.ts.
+    expect(result.data.contents).toBe("SURGEON, REGIS");
+  });
+
+  it("forces catalogNumber and contents to capitals on save", () => {
+    const result = parseProductInput({
+      ...VALID,
+      catalogNumber: "zr-001",
+      isVariousArtists: true,
+      artistIds: [],
+      contents: "straße, regis",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.catalogNumber).toBe("ZR-001");
+    expect(result.data.contents).toBe("STRASSE, REGIS");
   });
 
   it("still requires artistIds when isVariousArtists is false", () => {

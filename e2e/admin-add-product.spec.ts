@@ -81,6 +81,22 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
 
   await page.locator("#product-title").fill(title);
 
+  // --- Catalogue number: typed lowercase, forced to capitals as you type,
+  // caret stays where a mid-string insertion landed, not jumping to the
+  // end (DJ DMDN requirement — see
+  // components/ui/use-caret-preserving-uppercase.ts). A real-browser check,
+  // not just the jsdom-based ProductForm.test.tsx coverage, since caret
+  // restoration is exactly the kind of behavior jsdom can get subtly wrong. ---
+  const catalogNumberInput = page.locator("#catalog-number");
+  await catalogNumberInput.pressSequentially("zr001");
+  await catalogNumberInput.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 2));
+  await catalogNumberInput.pressSequentially("-");
+  await expect(catalogNumberInput).toHaveValue("ZR-001");
+  const catalogNumberCaret = await catalogNumberInput.evaluate(
+    (el) => (el as HTMLInputElement).selectionStart,
+  );
+  expect(catalogNumberCaret).toBe(3);
+
   await quickAdd(page, "label", labelName, "/api/admin/labels");
   await quickAdd(page, "genres", genreName, "/api/admin/genres");
 

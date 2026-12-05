@@ -229,6 +229,34 @@ describe("MultiCombobox", () => {
     ]);
   });
 
+  it("forces the quick-add name to capitals in the row text and the POST body when uppercaseQuickAdd is set (Artists only)", async () => {
+    const user = userEvent.setup();
+    setup({ uppercaseQuickAdd: true });
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "drax");
+
+    expect(await screen.findByText('+ Add "DRAX"')).toBeInTheDocument();
+    await user.click(screen.getByText('+ Add "DRAX"'));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/artists",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "DRAX" }) }),
+    );
+  });
+
+  it("leaves the quick-add name untouched when uppercaseQuickAdd is absent (Genres default)", async () => {
+    const user = userEvent.setup();
+    setup();
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "drax");
+
+    expect(await screen.findByText('+ Add "drax"')).toBeInTheDocument();
+  });
+
   describe("labels override", () => {
     it("uses the overridden placeholder instead of the default English one", () => {
       setup({ labels: { placeholder: "Artiesten toevoegen" } });

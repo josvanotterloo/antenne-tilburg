@@ -170,6 +170,37 @@ describe("collectionHandlers", () => {
     expect(res.status).toBe(401);
     expect(fns.create).not.toHaveBeenCalled();
   });
+
+  it("POST applies an opt-in transformName before the dedupe check and the create (e.g. Artist's forceCapitals)", async () => {
+    const { fns, delegate } = makeDelegate();
+    fns.create.mockResolvedValue({ id: "1", name: "JEFF MILLS" });
+    const { POST } = collectionHandlers(delegate, {
+      transformName: (name) => name.toUpperCase(),
+    });
+
+    const res = await POST(jsonRequest({ name: "  jeff mills  " }));
+
+    expect(res.status).toBe(201);
+    expect(fns.findFirst).toHaveBeenCalledWith({
+      where: { normalizedName: "jeff mills" },
+      select: { id: true },
+    });
+    expect(fns.create).toHaveBeenCalledWith({
+      data: { name: "JEFF MILLS", normalizedName: "jeff mills" },
+    });
+  });
+
+  it("POST with no transformName leaves the name untouched (Label/Genre/Product Type default)", async () => {
+    const { fns, delegate } = makeDelegate();
+    fns.create.mockResolvedValue({ id: "1", name: "Techno" });
+    const { POST } = collectionHandlers(delegate);
+
+    await POST(jsonRequest({ name: "Techno" }));
+
+    expect(fns.create).toHaveBeenCalledWith({
+      data: { name: "Techno", normalizedName: "techno" },
+    });
+  });
 });
 
 describe("itemHandlers", () => {

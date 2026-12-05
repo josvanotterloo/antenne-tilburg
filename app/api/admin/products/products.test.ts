@@ -14,7 +14,7 @@ vi.mock("@/lib/db", () => {
       update: vi.fn(),
       delete: vi.fn(),
     },
-    artist: { findMany: vi.fn(), upsert: vi.fn() },
+    artist: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
     genre: { findMany: vi.fn() },
     supplier: { findUnique: vi.fn() },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(db)),
@@ -44,7 +44,7 @@ const product = db.product as unknown as {
   update: Mock;
   delete: Mock;
 };
-const artist = db.artist as unknown as { findMany: Mock; upsert: Mock };
+const artist = db.artist as unknown as { findMany: Mock; findFirst: Mock; create: Mock };
 const genre = db.genre as unknown as { findMany: Mock };
 const supplier = db.supplier as unknown as { findUnique: Mock };
 const mockRequireAdmin = vi.mocked(requireAdmin);
@@ -98,7 +98,8 @@ beforeEach(() => {
   mockRequireAdmin.mockResolvedValue(null);
   mockRequireAdminUserId.mockResolvedValue({ userId: "u1" });
   artist.findMany.mockResolvedValue([{ id: "a1", name: "Vril" }]);
-  artist.upsert.mockResolvedValue({ id: "va1", name: "Various Artists" });
+  artist.findFirst.mockResolvedValue(null); // no existing VA entity by default
+  artist.create.mockResolvedValue({ id: "va1", name: "VARIOUS ARTISTS" });
   genre.findMany.mockResolvedValue([{ id: "g1", name: "Techno" }]);
   // Default create requests have no explicit quantity, so parseProductInput
   // defaults to 1 — every existing POST test below implicitly exercises the
@@ -304,7 +305,7 @@ describe("POST /api/admin/products", () => {
     expect(res.status).toBe(201);
   });
 
-  it("links the Various Artists entity (creating it if absent) and stores contents", async () => {
+  it("links the Various Artists entity (creating it if absent) and stores contents in capitals", async () => {
     product.create.mockResolvedValue(ROW);
     const res = await POST(
       jsonReq("POST", {
@@ -315,24 +316,30 @@ describe("POST /api/admin/products", () => {
       }),
     );
     expect(res.status).toBe(201);
-    expect(artist.upsert).toHaveBeenCalledWith({
-      where: { name: "Various Artists" },
-      update: {},
-      create: { name: "Various Artists", normalizedName: "various artists" },
+    expect(artist.findFirst).toHaveBeenCalledWith({
+      where: { normalizedName: "various artists" },
+    });
+    expect(artist.create).toHaveBeenCalledWith({
+      data: { name: "VARIOUS ARTISTS", normalizedName: "various artists" },
     });
     expect(artist.findMany).not.toHaveBeenCalled();
     expect(product.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        primaryArtistName: "Various Artists",
+        primaryArtistName: "VARIOUS ARTISTS",
         productArtists: { create: [{ artistId: "va1", position: 0 }] },
         isVariousArtists: true,
-        contents: "Surgeon, Regis",
+        // Forced to capitals on save (DJ DMDN requirement).
+        contents: "SURGEON, REGIS",
       }),
     });
   });
 
   it("reuses the same Various Artists entity id across separate VA products", async () => {
     product.create.mockResolvedValue(ROW);
+    // The first save's create becomes the second save's findFirst result.
+    artist.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "va1", name: "VARIOUS ARTISTS" });
     await POST(
       jsonReq("POST", { ...validBody, artistIds: undefined, isVariousArtists: true }),
     );
@@ -342,6 +349,7 @@ describe("POST /api/admin/products", () => {
     const calls = product.create.mock.calls as { data: { productArtists: { create: { artistId: string }[] } } }[][];
     expect(calls[0][0].data.productArtists.create[0].artistId).toBe("va1");
     expect(calls[1][0].data.productArtists.create[0].artistId).toBe("va1");
+    expect(artist.create).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   normalizeReferenceName,
   findDuplicateByNormalizedName,
 } from "@/lib/reference-dedupe";
+import { forceCapitals } from "@/lib/force-capitals";
 
 // Bespoke rename/delete for Artist: unlike the generic reference-crud
 // factory, rename must also refresh the denormalized primaryArtistName on
@@ -21,23 +22,31 @@ function readName(body: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+const VARIOUS_ARTISTS_NORMALIZED_NAME = normalizeReferenceName(VARIOUS_ARTISTS_NAME);
+
 export async function PATCH(req: Request, ctx: RouteContext) {
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await ctx.params;
-  const name = readName(await req.json().catch(() => null));
-  if (!name) {
+  const rawName = readName(await req.json().catch(() => null));
+  if (!rawName) {
     return NextResponse.json({ error: "Name is required" }, { status: 400 });
   }
+  // Forced to capitals on save (DJ DMDN requirement) — see force-capitals.ts.
+  const name = forceCapitals(rawName);
   // Renaming the shared Various Artists entity (see
   // lib/resolve-artists.ts's resolveVariousArtists) would make future VA
   // product saves upsert a second, disconnected entity under the fixed
-  // name, silently forking existing VA products from new ones.
+  // name, silently forking existing VA products from new ones. Checked by
+  // normalizedName, not an exact `name` match: a code deploy (this
+  // constant) and the existing-data uppercase script can land out of
+  // lockstep, so the stored row's casing may briefly disagree with the
+  // constant's — normalizedName still matches either way.
   const existing = await db.artist.findUnique({
     where: { id },
     select: { name: true, normalizedName: true },
   });
-  if (existing?.name === VARIOUS_ARTISTS_NAME) {
+  if (existing?.normalizedName === VARIOUS_ARTISTS_NORMALIZED_NAME) {
     return NextResponse.json(
       { error: "Cannot rename the shared Various Artists entity" },
       { status: 400 },

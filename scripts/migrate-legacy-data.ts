@@ -28,6 +28,7 @@ import { PrismaClient } from "@prisma/client";
 import { extractInsertRows, type SqlValue } from "../lib/mysql-dump-parser";
 import { resolveVariousArtists, VARIOUS_ARTISTS_NAME } from "../lib/resolve-artists";
 import { normalizeReferenceName } from "../lib/reference-dedupe";
+import { forceCapitals } from "../lib/force-capitals";
 
 const prisma = new PrismaClient();
 const BATCH_SIZE = 500;
@@ -137,6 +138,14 @@ interface ReferenceImportConfig {
   label: string;
   nameColumn: string;
   normalizeName?: (raw: string) => string;
+  // Opt-in only — default never skips. Used by the artist import to drop
+  // the dead legacy "VARIOUS ARTISTS" row (id 6 in the real dump) rather
+  // than recreating it on every future re-import: it's never used for
+  // linking (see importProducts' own vaArtist, resolved separately via
+  // resolveVariousArtists), and once uppercased it would collide with the
+  // live canonical entity under Artist.name's unique constraint — see
+  // docs/features/uppercase-names.md.
+  skipName?: (name: string) => boolean;
   findExistingByName: () => Promise<{ id: string; name: string }[]>;
   createMany: (names: string[]) => Promise<unknown>;
 }
@@ -173,7 +182,15 @@ async function importReferenceTable(
       skips.push({ table: cfg.table, legacyId, reason: "blank name" });
       continue;
     }
+    // Set before the skipName check, not after: the legacy VA-placeholder
+    // detection in importProducts (matching artist_id against this name)
+    // must keep working even for a row skipName drops — only the "create
+    // or match a real DB row" step below is skipped, not the name lookup.
     nameByLegacyId.set(legacyId, name);
+    if (cfg.skipName?.(name)) {
+      skips.push({ table: cfg.table, legacyId, reason: `skipped by name: "${name}"` });
+      continue;
+    }
 
     const existingId = idByName.get(name);
     if (existingId) {
@@ -389,12 +406,15 @@ async function importProducts(
       // where hints happens to be blank but contents rows exist.
       const hints = str(row.hints).trim();
       if (hints) {
-        contentsText = hints;
+        contentsText = forceCapitals(hints);
       } else {
         const names = contentsForProduct
           .map((c) => maps.artistName.get(c.artistId))
           .filter((n): n is string => Boolean(n));
-        contentsText = names.length > 0 ? names.join(", ") : null;
+        // names are already uppercase (artist import's own forceCapitals),
+        // but contentsText goes through the same helper as every other
+        // path regardless, so this stays correct even if that ever changes.
+        contentsText = names.length > 0 ? forceCapitals(names.join(", ")) : null;
       }
     } else {
       const candidateArtistLegacyIds =
@@ -421,7 +441,7 @@ async function importProducts(
     const quantity = num(row.stk_shop);
     const price = String(num(row.price));
     const condition = str(row.nsh) === "S" ? ("SECONDHAND" as const) : ("NEW" as const);
-    const catalogNumber = str(row.labelcode).trim() || null;
+    const catalogNumber = forceCapitals(str(row.labelcode).trim()) || null;
     const description = str(row.description).trim() || null;
 
     const key = productDedupKey({ title, primaryArtistName, labelId, catalogNumber });
@@ -772,7 +792,11 @@ async function main() {
       table: "artist",
       label: "artists",
       nameColumn: "name",
-      normalizeName: (raw) => raw.toUpperCase(),
+      normalizeName: forceCapitals,
+      // A future re-import must never recreate the dead legacy "VARIOUS
+      // ARTISTS" row removed by scripts/uppercase-names.ts's cleanup step —
+      // see ReferenceImportConfig's skipName comment above.
+      skipName: (name) => name === VARIOUS_ARTISTS_NAME,
       findExistingByName: () => prisma.artist.findMany({ select: { id: true, name: true } }),
       createMany: (names) =>
         prisma.artist.createMany({

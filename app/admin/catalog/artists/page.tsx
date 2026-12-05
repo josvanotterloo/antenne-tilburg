@@ -47,6 +47,7 @@ export default async function ArtistsPage() {
       initialItems={toArtistItems(artists)}
       initialTotal={total}
       productLinkParam="artistId"
+      uppercaseName
       locale={locale}
     />
   );

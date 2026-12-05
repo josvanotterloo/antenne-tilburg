@@ -15,3 +15,9 @@ Feature: Admin product management
     When they submit a new product form with quantity 0
     When they adjust its stock upward
     Then the product appears in the public catalog
+
+  Scenario: Forced capitals — a lowercase artist and catalogue number are stored and shown in capitals
+    Given an admin is logged in
+    When they quick-add a new artist with a lowercase name
+    When they submit a new product form with that artist and a lowercase catalogue number
+    Then the catalog shows the artist name and catalogue number in capitals

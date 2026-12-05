@@ -19,6 +19,7 @@ import { requireAdmin } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { PATCH, DELETE } from "@/app/api/admin/artists/[id]/route";
 import { VARIOUS_ARTISTS_NAME } from "@/lib/resolve-artists";
+import { normalizeReferenceName } from "@/lib/reference-dedupe";
 
 const mockRequireAdmin = vi.mocked(requireAdmin);
 
@@ -40,21 +41,22 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/admin/artists/[id]", () => {
-  it("renames the artist and updates primaryArtistName on its position-0 products", async () => {
-    vi.mocked(db.artist.update).mockResolvedValue({ id: "1", name: "House" } as never);
+  it("renames the artist to capitals and updates primaryArtistName on its position-0 products", async () => {
+    // DJ DMDN requirement: forced capitals on save, regardless of typed casing.
+    vi.mocked(db.artist.update).mockResolvedValue({ id: "1", name: "HOUSE" } as never);
     vi.mocked(db.product.updateMany).mockResolvedValue({ count: 2 } as never);
 
-    const res = await PATCH(jsonRequest({ name: "House" }), ctx("1"));
+    const res = await PATCH(jsonRequest({ name: "house" }), ctx("1"));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "1", name: "House" });
+    expect(await res.json()).toEqual({ id: "1", name: "HOUSE" });
     expect(db.artist.update).toHaveBeenCalledWith({
       where: { id: "1" },
-      data: { name: "House", normalizedName: "house" },
+      data: { name: "HOUSE", normalizedName: "house" },
     });
     expect(db.product.updateMany).toHaveBeenCalledWith({
       where: { productArtists: { some: { artistId: "1", position: 0 } } },
-      data: { primaryArtistName: "House" },
+      data: { primaryArtistName: "HOUSE" },
     });
   });
 
@@ -109,6 +111,23 @@ describe("PATCH /api/admin/artists/[id]", () => {
     vi.mocked(db.artist.findUnique).mockResolvedValue({
       id: "va1",
       name: VARIOUS_ARTISTS_NAME,
+      normalizedName: normalizeReferenceName(VARIOUS_ARTISTS_NAME),
+    } as never);
+    const res = await PATCH(jsonRequest({ name: "Compilation Artists" }), ctx("va1"));
+    expect(res.status).toBe(400);
+    expect(db.artist.update).not.toHaveBeenCalled();
+  });
+
+  // Merge-order safety (see docs/features/uppercase-names.md): the guard
+  // must fire on normalizedName, not an exact `name` match, so a brief
+  // casing mismatch between the stored row and the running code's
+  // VARIOUS_ARTISTS_NAME constant (script run vs. code deploy landing out
+  // of lockstep) never lets the shared entity slip through un-guarded.
+  it("refuses to rename the VA entity even if its stored name's casing currently differs from the constant", async () => {
+    vi.mocked(db.artist.findUnique).mockResolvedValue({
+      id: "va1",
+      name: "Various Artists", // not yet uppercased, simulating a pre-migration row
+      normalizedName: normalizeReferenceName(VARIOUS_ARTISTS_NAME),
     } as never);
     const res = await PATCH(jsonRequest({ name: "Compilation Artists" }), ctx("va1"));
     expect(res.status).toBe(400);
