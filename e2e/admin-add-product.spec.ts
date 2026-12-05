@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 
+import { assertScratchDatabase } from "@/lib/assert-scratch-database";
+
 // First-version smoke test for the Add Product journey (see
 // docs/features/e2e-smoke-test.md). Scope: login, save a product with a
 // supplier, supplier still filled after save (no reload), reload keeps it.
@@ -38,6 +40,12 @@ async function quickAdd(page: Page, fieldId: string, name: string, endpoint: str
 test("logs in, saves a product with a supplier, and keeps the supplier filled after save and reload", async ({
   page,
 }) => {
+  // Refuse to run against anything that doesn't look disposable by name —
+  // this spec creates real rows and leaves them behind; pointing the
+  // wrong DATABASE_URL at it (a real dev or prod database) must fail
+  // loudly, not quietly write fixtures there.
+  assertScratchDatabase(process.env.DATABASE_URL);
+
   // The one fixture this spec can't create through the UI: Supplier's
   // Combobox has allowCreate={false} (no quick-add affordance), so it's
   // seeded directly, the same way prisma/seed.ts seeds everything else.
