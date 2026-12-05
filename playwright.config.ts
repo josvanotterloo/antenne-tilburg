@@ -7,7 +7,11 @@ import { defineConfig, devices } from "@playwright/test";
 // Postgres database — see that doc for local-run setup.
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  // Not fullyParallel: every spec here shares one dev server and one
+  // Postgres database/container, with no isolation strategy for that yet
+  // — a second spec (unique-per-run fixtures or not) shouldn't silently
+  // start racing this one just by existing. Revisit once there's an
+  // actual multi-spec isolation story.
   retries: 0,
   reporter: "list",
   use: {

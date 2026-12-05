@@ -209,7 +209,7 @@ jobs:
         run: npm run build
 
       - name: Start the server
-        run: npm run start & echo $! > server.pid
+        run: npm run start &
 
       # Bounded, loud failure — never an unbounded or silently-swallowed
       # wait: if the server never comes up, this step fails the job with a
@@ -230,6 +230,12 @@ jobs:
       - name: Run Playwright smoke test
         run: npm run test:e2e
 
+      # Kills by port, not by the PID "npm run start &" captured: `npm run`
+      # wraps the real `next start` process, and on Linux that wrapper's own
+      # PID is not reliably the same process actually bound to the port —
+      # killing it alone can leave the real server running. Harmless on
+      # this ephemeral GitHub-hosted runner either way (the whole VM is
+      # torn down after the job), but correct regardless of runner.
       - name: Stop the server
         if: always()
-        run: kill "$(cat server.pid)" || true
+        run: lsof -ti :3000 | xargs -r kill || true

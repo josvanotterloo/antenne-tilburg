@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 
 // First-version smoke test for the Add Product journey (see
@@ -16,6 +16,23 @@ if (!SHOP_ADMIN_PASSWORD) {
     "SEED_ADMIN_SHOP_PASSWORD must be set to run this spec (the same value " +
       "passed to `npm run db:seed` for the database this run targets).",
   );
+}
+
+// Quick-add a new option by name and wait for the real POST to that
+// endpoint to resolve before returning — Combobox's quick-add is
+// asynchronous (POST, then onChange once it resolves), so moving on
+// (filling the next field, or Save) before this settles risks submitting
+// with that field still empty, a flaky failure only surfacing much later
+// as a missing-field validation error.
+async function quickAdd(page: Page, fieldId: string, name: string, endpoint: string) {
+  const input = page.locator(`#${fieldId}`);
+  await input.click();
+  await input.fill(name);
+  const created = page.waitForResponse(
+    (res) => res.url().includes(endpoint) && res.request().method() === "POST",
+  );
+  await page.getByRole("option").filter({ hasText: name }).click();
+  await created;
 }
 
 test("logs in, saves a product with a supplier, and keeps the supplier filled after save and reload", async ({
@@ -50,23 +67,14 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
   await page.waitForURL("**/admin/catalog/new");
 
   // --- Fill the required fields ---
-  // Artist (quick-add via MultiCombobox — exercises the real
-  // POST /api/admin/artists endpoint rather than depending on seed data).
-  await page.locator("#artists").click();
-  await page.locator("#artists").fill(artistName);
-  await page.getByRole("option").filter({ hasText: artistName }).click();
+  // Artist/Label/Genre: quick-add via the real POST endpoints rather than
+  // depending on seed data (see the quickAdd helper above).
+  await quickAdd(page, "artists", artistName, "/api/admin/artists");
 
   await page.locator("#product-title").fill(title);
 
-  // Label (quick-add via single-select Combobox).
-  await page.locator("#label").click();
-  await page.locator("#label").fill(labelName);
-  await page.getByRole("option").filter({ hasText: labelName }).click();
-
-  // Genre (quick-add via MultiCombobox).
-  await page.locator("#genres").click();
-  await page.locator("#genres").fill(genreName);
-  await page.getByRole("option").filter({ hasText: genreName }).click();
+  await quickAdd(page, "label", labelName, "/api/admin/labels");
+  await quickAdd(page, "genres", genreName, "/api/admin/genres");
 
   // Product Type is left alone — the page server-pre-fills it from the
   // seeded `12"` format (app/admin/catalog/new/page.tsx's
@@ -75,15 +83,19 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
   await page.locator("#price").fill("19.99");
 
   // Supplier: search for the fixture by name and wait on the real
-  // debounced network response, never on keystroke timing — the
-  // suppliers search has its own flaky-under-real-timers history
-  // (see tasks/todo.md's Combobox debounce test entry) that this sidesteps
-  // entirely by not depending on timing at all.
+  // debounced network response for *that exact query*, never on keystroke
+  // timing or just any suppliers request — Combobox also fires its own
+  // unfiltered (empty-query) search on focus, which would otherwise race
+  // this one and resolve first, exactly the kind of flakiness this is
+  // meant to avoid.
   const supplierInput = page.locator("#supplier");
   await supplierInput.click();
-  const supplierSearch = page.waitForResponse(
-    (res) => res.url().includes("/api/admin/suppliers") && res.request().method() === "GET",
-  );
+  const supplierSearch = page.waitForResponse((res) => {
+    if (!res.url().includes("/api/admin/suppliers") || res.request().method() !== "GET") {
+      return false;
+    }
+    return new URL(res.url()).searchParams.get("q") === supplierName;
+  });
   await supplierInput.fill(supplierName);
   await supplierSearch;
   await page.getByRole("option").filter({ hasText: supplierName }).click();

@@ -155,6 +155,54 @@ from before this branch even started (inherited from
 `feature/combobox-focus` and `feature/remember-supplier` diverging after
 the branch split), not something this branch's work introduced.
 
+## Fixed during `/code-review`
+
+Real findings, all fixed:
+- **`vi.useRealTimers()` ran as a trailing statement, not in `try`/`finally`.**
+  If any assertion in the de-flaked debounce test threw, cleanup never ran
+  and fake timers leaked into every later test in the file (`afterEach`
+  only calls `vi.restoreAllMocks()`, which doesn't touch timers) — turning
+  one failure into a cascade. Wrapped the test body in `try`/`finally`.
+- **The Supplier `waitForResponse` could resolve against the wrong
+  request.** `Combobox` also fires its own unfiltered, empty-query search
+  on focus (same component, same endpoint) — the original predicate only
+  checked the URL and method, so that request could satisfy it before the
+  real debounced search for the typed name even completed, exactly the
+  kind of flakiness this wait was meant to avoid. Fixed by matching the
+  response's own `q` search param against the exact name typed.
+- **Artist/Label/Genre quick-adds weren't awaited for their `POST` to
+  resolve.** `Combobox`'s quick-add is async (`POST`, then `onChange` once
+  it resolves) — moving on to the next field or Save before that settled
+  risked submitting with a field still empty under load, a flaky failure
+  only surfacing downstream as a confusing missing-field error. Added a
+  `quickAdd` helper that waits on the real `POST` response.
+- **The CI job's server-stop could miss the real process.** `npm run
+  start & echo $! > server.pid` captures the `npm` wrapper's PID, not
+  reliably the `next start` child actually bound to the port on Linux.
+  Harmless on GitHub's ephemeral runners (torn down after the job either
+  way) but wrong in general — switched to killing by port
+  (`lsof -ti :3000 | xargs -r kill`), the same pattern already established
+  in `tasks/lessons.md` (2026-08-17) for exactly this class of problem.
+- **`fullyParallel: true` had no isolation story for a future second
+  spec.** Harmless with exactly one spec today, but every spec here shares
+  one dev server and one DB with no documented isolation strategy — a
+  later spec added without realizing this could start racing this one by
+  default. Removed (defaults to `false`) until there's an actual
+  multi-spec isolation plan.
+- **`ts-node` was dead weight.** Switching `prisma.config.ts`'s seed
+  command to `tsx` (above) left it with zero remaining references —
+  confirmed by grep, removed from `package.json`.
+
+**Declined**, logged as tech debt in `tasks/todo.md` instead:
+- Unifying the `ci`/`e2e-smoke` jobs' duplicated Postgres-service/
+  migration steps into a shared GitHub Actions definition — real
+  duplication, but a deliberate change, not a mid-review one.
+- Making `--with-deps` conditional on the Playwright browser-cache hit, to
+  skip its `apt-get` cost on a warm cache — Playwright's own docs
+  recommend keeping it unconditional for reliability, and apt-get over
+  already-present packages is typically fast; not worth the added
+  fragility for a marginal saving.
+
 ## Tests
 
 - `components/ui/Combobox.test.tsx` — debounce test de-flaked (see above).

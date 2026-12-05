@@ -83,25 +83,31 @@ describe("Combobox (server typeahead)", () => {
     // `await screen.findByRole` below needs — its internal polling loop
     // runs on real timers regardless of this test's fake ones.
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    setup();
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      setup();
 
-    const input = screen.getByRole("combobox", { name: /genre/i });
-    await user.click(input);
-    await user.type(input, "tre");
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.type(input, "tre");
 
-    expect(
-      await screen.findByRole("option", { name: "Tresor" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "House" })).toBeNull();
+      expect(
+        await screen.findByRole("option", { name: "Tresor" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "House" })).toBeNull();
 
-    // Debounce: intermediate keystrokes never reach the server.
-    const queries = requestedQueries(fetchMock);
-    expect(queries).toContain("tre");
-    expect(queries).not.toContain("t");
-    expect(queries).not.toContain("tr");
-
-    vi.useRealTimers();
+      // Debounce: intermediate keystrokes never reach the server.
+      const queries = requestedQueries(fetchMock);
+      expect(queries).toContain("tre");
+      expect(queries).not.toContain("t");
+      expect(queries).not.toContain("tr");
+    } finally {
+      // Not just a trailing statement: if any assertion above throws,
+      // skipping this would leave fake timers active for every later test
+      // in the file (afterEach only calls vi.restoreAllMocks(), which
+      // doesn't touch timers), turning one failure into a cascade.
+      vi.useRealTimers();
+    }
   });
 
   it("offers a quick-add when there is no exact match, then selects the created item", async () => {

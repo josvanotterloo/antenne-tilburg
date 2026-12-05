@@ -149,6 +149,24 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 ### Platform / tech debt
 - [ ] **`feature/combobox-focus`: 4 review rounds, parked; needs a shared
       state hook and the Playwright smoke test (Change 5) before merge.**
+- [ ] **`.github/workflows/ci.yml`'s `ci` and `e2e-smoke` jobs duplicate
+      their Postgres service block, `Enable pg_trgm`, and `Apply
+      migrations` steps byte-for-byte** (flagged by `/code-review` on
+      `feature/e2e-add-product-smoke`). A future change to the Postgres
+      version or migration step order applied to one job could silently
+      not reach the other. No shared GitHub Actions definition
+      (composite action / reusable workflow) exists yet for this — worth
+      doing deliberately, not mid-review. Declined for this round.
+- [ ] **`e2e-smoke`'s `npx playwright install --with-deps chromium` step
+      runs the full OS-dependency `apt-get` install every run, even on a
+      cached browser-binary hit** (same `/code-review`) — `actions/cache`
+      only caches `~/.cache/ms-playwright`, not the apt packages
+      `--with-deps` installs, so the cache only saves part of the step's
+      cost. Declined: Playwright's own docs recommend keeping
+      `--with-deps` unconditional for reliability (an image update could
+      otherwise silently drop a needed lib), and apt-get over
+      already-present packages is typically fast — not worth a
+      conditional-install mechanism for a marginal saving.
 - [ ] **Flaky test: `components/ui/Combobox.test.tsx` — "searches the server
       as the user types, debounced"** (found 2026-12-02, during
       `chore/remove-product-cover-image`'s pre-merge full-suite run; that
