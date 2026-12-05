@@ -46,3 +46,7 @@ docs/security/strix-instruction.md
 # that don't belong in the tracked repo — see .scratch/README.md.
 /.scratch/*
 !/.scratch/README.md
+
+# Playwright's own run artifacts (traces, last-run state, HTML report)
+/test-results/
+/playwright-report/
