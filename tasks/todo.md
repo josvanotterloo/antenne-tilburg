@@ -151,6 +151,21 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       state hook before merge.** Change 5 (the Playwright smoke test) is
       now merged (2026-12-05), so that precondition is met — the
       remaining blocker is the shared state hook refactor.
+- [ ] **`glob`/`minimatch` Dependabot findings (medium), not fixed — need an
+      `overrides` entry, declined for now (2026-12-05).** `glob@13.0.7`
+      (GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c) is capped below the
+      14.0.6 fix by `@sentry/bundler-plugins`'s own declared `^13.0.6`
+      range. `minimatch@10.2.6` (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249)
+      is capped below the 11.0.8 fix by `@stryker-mutator/core`'s `~10.2.4`
+      and `@ts-morph/common`'s `^10.0.1` ranges. Both are major-version
+      bumps for the affected package, reachable only via `overrides`, and
+      both are build-time-only in every path that reaches them (Sentry's
+      webpack sourcemap-upload plugin at `next build` time; Stryker/
+      ts-morph/typescript-eslint at dev/test time) — never executed by the
+      running `next start` server. Below the `npm-audit` CI gate's
+      `high`/`critical` threshold either way. Revisit when
+      `@sentry/bundler-plugins` or `@stryker-mutator/core`/`ts-morph` raise
+      their own caps to allow glob 14 / minimatch 11 without an override.
 - [ ] **`.github/workflows/ci.yml`'s `ci` and `e2e-smoke` jobs duplicate
       their Postgres service block, `Enable pg_trgm`, and `Apply
       migrations` steps byte-for-byte** (flagged by `/code-review` on
