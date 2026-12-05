@@ -593,6 +593,7 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         <button
           type="submit"
           disabled={submitting}
+          data-testid="product-form-submit"
           className="rounded bg-admin-ink transition-colors duration-150 ease-out hover:bg-signal px-4 py-2 text-sm font-medium text-admin-bg disabled:opacity-60"
         >
           {submitting

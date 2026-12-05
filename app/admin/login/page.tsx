@@ -74,6 +74,7 @@ export default function AdminLoginPage() {
         <button
           type="submit"
           disabled={loading}
+          data-testid="admin-login-submit"
           className="w-full rounded bg-admin-ink transition-colors duration-150 ease-out hover:bg-signal px-3 py-2 text-sm font-medium text-admin-bg disabled:opacity-60"
         >
           {loading ? "Inloggen…" : "Inloggen"}

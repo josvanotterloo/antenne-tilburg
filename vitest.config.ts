@@ -18,7 +18,16 @@ export default defineConfig({
     // node_modules instead of this one, loading two copies of React into
     // the same process and crashing hooks ("Cannot read properties of null
     // (reading 'useState')") in every component test.
-    exclude: [...configDefaults.exclude, "**/.worktrees/**", "**/worktrees/**"],
+    // "**/e2e/**": Playwright's own spec files live there, using
+    // @playwright/test's `test`/`expect` — Vitest's default include glob
+    // (*.spec.ts included) would otherwise also collect and run them under
+    // jsdom with Vitest's own `test`/`expect`, which don't match.
+    exclude: [
+      ...configDefaults.exclude,
+      "**/.worktrees/**",
+      "**/worktrees/**",
+      "**/e2e/**",
+    ],
   },
   resolve: {
     // Mirror the "@/*" -> project root alias from tsconfig.json.
