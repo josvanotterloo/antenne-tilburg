@@ -60,6 +60,27 @@ describe("PATCH /api/admin/artists/[id]", () => {
     });
   });
 
+  it("never forces an uppercase promotion on a no-op save, even if that promotion would collide with another row", async () => {
+    // A pre-existing near-duplicate pair scripts/uppercase-names.ts's
+    // collision detector reports but deliberately leaves untouched (see
+    // docs/features/uppercase-names.md) -- an admin merely opening and
+    // re-saving this row with no actual edit must never 409 for a
+    // promotion they didn't ask for. Real promotion of existing data is
+    // the uppercase script's job, with its own collision detection.
+    vi.mocked(db.artist.findUnique).mockResolvedValue({
+      name: "Jeff Mills",
+      normalizedName: "jeff mills",
+    } as never);
+
+    const res = await PATCH(jsonRequest({ name: "Jeff Mills" }), ctx("1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: "1", name: "Jeff Mills" });
+    expect(db.artist.update).not.toHaveBeenCalled();
+    expect(db.product.updateMany).not.toHaveBeenCalled();
+    expect(db.artist.findFirst).not.toHaveBeenCalled();
+  });
+
   it("rejects a blank name with 400 and does not write", async () => {
     const res = await PATCH(jsonRequest({ name: "   " }), ctx("1"));
     expect(res.status).toBe(400);

@@ -26,7 +26,11 @@ import { readFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
 
 import { extractInsertRows, type SqlValue } from "../lib/mysql-dump-parser";
-import { resolveVariousArtists, VARIOUS_ARTISTS_NAME } from "../lib/resolve-artists";
+import {
+  resolveVariousArtists,
+  VARIOUS_ARTISTS_NAME,
+  VARIOUS_ARTISTS_NORMALIZED_NAME,
+} from "../lib/resolve-artists";
 import { normalizeReferenceName } from "../lib/reference-dedupe";
 import { forceCapitals } from "../lib/force-capitals";
 
@@ -37,10 +41,16 @@ const BATCH_SIZE = 500;
 // real date, so it's treated as "no value" rather than parsed literally.
 const LEGACY_UNSET_DATE = 19001231;
 // The legacy artist row used as the VA placeholder (id 6) — uppercased like
-// every migrated artist name. Distinct from lib/resolve-artists.ts's
-// VARIOUS_ARTISTS_NAME ("Various Artists", title case), the *live app's*
-// canonical entity — the two are deliberately never conflated (see vaArtist
-// below).
+// every migrated artist name. Historically distinct from lib/
+// resolve-artists.ts's VARIOUS_ARTISTS_NAME, the *live app's* canonical
+// entity — the two were never linked to the same products (see vaArtist
+// below) but are now the SAME literal string ("VARIOUS ARTISTS"), since
+// that constant is also forced to capitals (DJ DMDN requirement). They
+// collide under Artist.name's unique constraint once both rows exist
+// uppercase — see docs/features/uppercase-names.md and
+// scripts/uppercase-names.ts's dedicated cleanup step, which removes this
+// legacy row (once confirmed unused for linking) so a fresh re-import
+// never recreates it (skipName below).
 const LEGACY_VA_ARTIST_NAME = "VARIOUS ARTISTS";
 
 interface SkipEntry {
@@ -796,7 +806,11 @@ async function main() {
       // A future re-import must never recreate the dead legacy "VARIOUS
       // ARTISTS" row removed by scripts/uppercase-names.ts's cleanup step —
       // see ReferenceImportConfig's skipName comment above.
-      skipName: (name) => name === VARIOUS_ARTISTS_NAME,
+      // normalizedName-based, not exact — matches docs/features/
+      // uppercase-names.md's description, and catches a legacy row that
+      // differs only by whitespace (e.g. "VARIOUS  ARTISTS") too, which an
+      // exact-string check would miss and let through to collide later.
+      skipName: (name) => normalizeReferenceName(name) === VARIOUS_ARTISTS_NORMALIZED_NAME,
       findExistingByName: () => prisma.artist.findMany({ select: { id: true, name: true } }),
       createMany: (names) =>
         prisma.artist.createMany({

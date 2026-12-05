@@ -6,7 +6,7 @@
 // Prisma I/O, matching lib/backfill-normalized-names.ts's split.
 import { forceCapitals } from "@/lib/force-capitals";
 import { normalizeReferenceName } from "@/lib/reference-dedupe";
-import { VARIOUS_ARTISTS_NAME } from "@/lib/resolve-artists";
+import { VARIOUS_ARTISTS_NORMALIZED_NAME } from "@/lib/resolve-artists";
 
 export interface ArtistRow {
   id: string;
@@ -74,8 +74,7 @@ export function planVariousArtistsCleanup(
   rows: ArtistRow[],
   linkCountByArtistId: Map<string, number>,
 ): VariousArtistsCleanupPlan {
-  const normalized = normalizeReferenceName(VARIOUS_ARTISTS_NAME);
-  const matches = rows.filter((r) => r.normalizedName === normalized);
+  const matches = rows.filter((r) => r.normalizedName === VARIOUS_ARTISTS_NORMALIZED_NAME);
   if (matches.length <= 1) return { action: "none" };
 
   const withLinks = matches.filter((r) => (linkCountByArtistId.get(r.id) ?? 0) > 0);

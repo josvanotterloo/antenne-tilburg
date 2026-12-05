@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { prismaErrorResponse } from "@/lib/prisma-error";
-import { VARIOUS_ARTISTS_NAME } from "@/lib/resolve-artists";
+import { VARIOUS_ARTISTS_NORMALIZED_NAME } from "@/lib/resolve-artists";
 import {
   normalizeReferenceName,
   findDuplicateByNormalizedName,
@@ -21,8 +21,6 @@ function readName(body: unknown): string {
   const value = (body as { name?: unknown } | null)?.name;
   return typeof value === "string" ? value.trim() : "";
 }
-
-const VARIOUS_ARTISTS_NORMALIZED_NAME = normalizeReferenceName(VARIOUS_ARTISTS_NAME);
 
 export async function PATCH(req: Request, ctx: RouteContext) {
   const denied = await requireAdmin();
@@ -57,7 +55,16 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   // blocked by another artist's legacy near-duplicate — see the matching
   // comment in lib/reference-crud.ts's itemHandlers.PATCH.
   const nameUnchanged = existing?.normalizedName === normalizedName;
-  if (!nameUnchanged && (await findDuplicateByNormalizedName(db.artist, name, id))) {
+  if (nameUnchanged) {
+    // Nothing the admin actually changed — never force an opportunistic
+    // uppercase promotion on an incidental re-save. Promoting existing
+    // data is scripts/uppercase-names.ts's job, with its own collision
+    // detection; doing it here risks a spurious 409 against an unrelated
+    // pre-existing near-duplicate pair that script hasn't resolved yet
+    // (see docs/features/uppercase-names.md).
+    return NextResponse.json({ id, name: existing!.name });
+  }
+  if (await findDuplicateByNormalizedName(db.artist, name, id)) {
     return NextResponse.json(
       { error: `"${name}" already exists` },
       { status: 409 },

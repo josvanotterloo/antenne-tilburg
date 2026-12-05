@@ -4,6 +4,7 @@ import { hash } from "bcrypt";
 import { resolveAdminSeedUsers } from "../lib/seed-users";
 import { resolveVariousArtists } from "../lib/resolve-artists";
 import { normalizeReferenceName } from "../lib/reference-dedupe";
+import { forceCapitals } from "../lib/force-capitals";
 
 const prisma = new PrismaClient();
 
@@ -182,13 +183,18 @@ async function main() {
   // stay idempotent across re-seeds. Labels/types/genres are connected by
   // unique name; artists are upserted by name the same way.
   for (const product of SAMPLE_PRODUCTS) {
+    // Forced to capitals (DJ DMDN requirement) — matches the Artist rows
+    // created below, so the dedup check and primaryArtistName always agree
+    // with what's actually stored.
+    const primaryArtistName = forceCapitals(product.artists[0]);
     const existing = await prisma.product.findFirst({
-      where: { title: product.title, primaryArtistName: product.artists[0] },
+      where: { title: product.title, primaryArtistName },
     });
     if (existing) continue;
 
     const artistLinks = await Promise.all(
-      product.artists.map(async (name, position) => {
+      product.artists.map(async (rawName, position) => {
+        const name = forceCapitals(rawName);
         const artist = await prisma.artist.upsert({
           where: { name },
           update: {},
@@ -201,7 +207,7 @@ async function main() {
     await prisma.product.create({
       data: {
         title: product.title,
-        primaryArtistName: product.artists[0],
+        primaryArtistName,
         condition: product.condition,
         price: product.price,
         quantity: product.quantity,

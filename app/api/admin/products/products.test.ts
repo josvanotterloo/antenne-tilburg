@@ -307,6 +307,10 @@ describe("POST /api/admin/products", () => {
 
   it("links the Various Artists entity (creating it if absent) and stores contents in capitals", async () => {
     product.create.mockResolvedValue(ROW);
+    // resolveVariousArtists looks up candidates two ways (normalizedName
+    // and exact name) before creating — neither should find the unrelated
+    // "Vril" fixture the beforeEach default returns for the id-lookup path.
+    artist.findMany.mockResolvedValue([]);
     const res = await POST(
       jsonReq("POST", {
         ...validBody,
@@ -316,13 +320,15 @@ describe("POST /api/admin/products", () => {
       }),
     );
     expect(res.status).toBe(201);
-    expect(artist.findFirst).toHaveBeenCalledWith({
+    expect(artist.findMany).toHaveBeenCalledWith({
       where: { normalizedName: "various artists" },
+    });
+    expect(artist.findFirst).toHaveBeenCalledWith({
+      where: { name: "VARIOUS ARTISTS" },
     });
     expect(artist.create).toHaveBeenCalledWith({
       data: { name: "VARIOUS ARTISTS", normalizedName: "various artists" },
     });
-    expect(artist.findMany).not.toHaveBeenCalled();
     expect(product.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         primaryArtistName: "VARIOUS ARTISTS",
@@ -336,7 +342,8 @@ describe("POST /api/admin/products", () => {
 
   it("reuses the same Various Artists entity id across separate VA products", async () => {
     product.create.mockResolvedValue(ROW);
-    // The first save's create becomes the second save's findFirst result.
+    artist.findMany.mockResolvedValue([]); // no normalizedName candidates either call
+    // The first save's create becomes the second save's exact-name findFirst result.
     artist.findFirst
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: "va1", name: "VARIOUS ARTISTS" });

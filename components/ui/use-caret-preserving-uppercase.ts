@@ -28,11 +28,23 @@ export function useCaretPreservingUppercase<T extends HTMLInputElement | HTMLTex
 
   function handleChange(event: ChangeEvent<T>) {
     const el = event.target;
-    const transformed = forceCapitals(el.value);
-    // selectionStart is measured against the pre-transform string; clamped
-    // to the transformed string's length so a length-changing mapping
-    // (e.g. "ß" -> "SS") can never produce an out-of-range caret position.
-    pendingCaret.current = Math.min(el.selectionStart ?? transformed.length, transformed.length);
+    const rawValue = el.value;
+    const rawCaret = el.selectionStart ?? rawValue.length;
+    const transformed = forceCapitals(rawValue);
+    // Transform only the text before the caret and measure its length,
+    // rather than clamping the pre-transform index against the transformed
+    // string's length — a clamp only prevents landing out of range, it
+    // doesn't correct for a length-changing mapping ("ß" -> "SS") shifting
+    // everything after it: clamping alone can stay in range while still
+    // landing one position short.
+    pendingCaret.current = forceCapitals(rawValue.slice(0, rawCaret)).length;
+    // React bails out of re-rendering when the new state is Object.is-equal
+    // to the current state (e.g. replacing an already-uppercase character
+    // with its own lowercase form transforms back to the same string) — so
+    // the <input value={...}> prop is never re-applied for this update.
+    // Writing the DOM directly keeps it correct independently of whether
+    // React's own re-render does the same.
+    el.value = transformed;
     onChange(transformed);
   }
 

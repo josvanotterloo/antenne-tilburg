@@ -28,37 +28,52 @@ export async function resolveArtists(
 // constant, not user input.
 export const VARIOUS_ARTISTS_NAME = "VARIOUS ARTISTS";
 
-const VARIOUS_ARTISTS_NORMALIZED_NAME = normalizeReferenceName(VARIOUS_ARTISTS_NAME);
+// Exported once — app/api/admin/artists/[id]/route.ts's rename guard and
+// lib/uppercase-names.ts's planner both need the exact same value and must
+// never recompute their own copy (a future change to either the constant
+// or normalizeReferenceName must not make the three call sites disagree
+// about which row is "the" Various Artists entity).
+export const VARIOUS_ARTISTS_NORMALIZED_NAME = normalizeReferenceName(VARIOUS_ARTISTS_NAME);
 
 export interface VariousArtistsDelegate {
-  findFirst(args: {
+  findMany(args: {
     where: { normalizedName: string };
+  }): Promise<{ id: string; name: string }[]>;
+  findFirst(args: {
+    where: { name: string };
   }): Promise<{ id: string; name: string } | null>;
   create(args: {
     data: { name: string; normalizedName: string };
   }): Promise<{ id: string; name: string }>;
 }
 
-// Idempotent find-or-create for the shared "Various Artists" entity.
-// Looked up by normalizedName, not an exact `name` match — the
-// existing-data uppercase script and a code deploy of this constant can
-// land out of lockstep, so the stored row's casing may briefly disagree
-// with VARIOUS_ARTISTS_NAME's; normalizedName still finds the same row
-// either way (see docs/features/uppercase-names.md). This trades the old
-// single-atomic-upsert's race-freedom (Prisma's upsert only supports a
-// unique-field `where`, and normalizedName is deliberately non-unique —
-// see prisma/schema.prisma) for a catch-and-retry: a concurrent first-ever
-// VA save loses the `name` unique-constraint race on create (P2002) and
-// re-fetches the row the other request just committed, instead of
-// surfacing a 500 for what is, from the caller's perspective, a successful
-// idempotent resolve.
+// Looked up two ways and reconciled, not by normalizedName alone:
+// - by normalizedName, so a code deploy of VARIOUS_ARTISTS_NAME and the
+//   existing-data uppercase script landing out of lockstep still finds the
+//   row regardless of which casing is currently stored (see
+//   docs/features/uppercase-names.md);
+// - by the exact literal name, so a row whose normalizedName hasn't been
+//   backfilled yet (schema default "") is still found.
+// More than one DISTINCT candidate (e.g. the legacy-imported row and the
+// live entity both still present) is a genuine ambiguity — normalizedName
+// has no unique constraint or tiebreak, so picking one via a bare findFirst
+// would be nondeterministic. This throws instead of guessing, naming every
+// candidate, so the caller's save fails loudly rather than possibly
+// linking a new product to the wrong (dead) row.
 export async function resolveVariousArtists(
   delegate: VariousArtistsDelegate,
 ): Promise<{ id: string; name: string }> {
-  const existing = await delegate.findFirst({
-    where: { normalizedName: VARIOUS_ARTISTS_NORMALIZED_NAME },
-  });
-  if (existing) return existing;
+  const candidates = await findCandidates(delegate);
+  if (candidates.length > 1) {
+    throw new Error(
+      `Ambiguous Various Artists entity: ${candidates.length} candidate rows ` +
+        `(${candidates.map((c) => `${c.id}:"${c.name}"`).join(", ")}). Run ` +
+        "scripts/uppercase-names.ts's Various Artists cleanup step before " +
+        "saving another compilation product.",
+    );
+  }
+  if (candidates.length === 1) return candidates[0];
+
   try {
     return await delegate.create({
       data: {
@@ -67,12 +82,29 @@ export async function resolveVariousArtists(
       },
     });
   } catch (error) {
+    // The `name` unique constraint caught a concurrent first-ever save —
+    // trades the old single-atomic-upsert's race-freedom (Prisma's upsert
+    // only supports a unique-field `where`, and normalizedName is
+    // deliberately non-unique — see prisma/schema.prisma) for a
+    // catch-and-retry. Re-fetches by exact name, not normalizedName: that's
+    // exactly what just failed to insert, so it's always correct here —
+    // and robust even if the winner's own normalizedName isn't backfilled.
     if (prismaErrorCode(error) === "P2002") {
-      const winner = await delegate.findFirst({
-        where: { normalizedName: VARIOUS_ARTISTS_NORMALIZED_NAME },
-      });
+      const winner = await delegate.findFirst({ where: { name: VARIOUS_ARTISTS_NAME } });
       if (winner) return winner;
     }
     throw error;
   }
+}
+
+async function findCandidates(
+  delegate: VariousArtistsDelegate,
+): Promise<{ id: string; name: string }[]> {
+  const [byNormalized, byExact] = await Promise.all([
+    delegate.findMany({ where: { normalizedName: VARIOUS_ARTISTS_NORMALIZED_NAME } }),
+    delegate.findFirst({ where: { name: VARIOUS_ARTISTS_NAME } }),
+  ]);
+  const byId = new Map(byNormalized.map((row) => [row.id, row]));
+  if (byExact) byId.set(byExact.id, byExact);
+  return [...byId.values()];
 }

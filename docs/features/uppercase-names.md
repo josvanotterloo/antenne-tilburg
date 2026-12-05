@@ -79,6 +79,23 @@ Placed in `components/ui/`, not `lib/`: Stryker's `mutate` glob
 hook is mostly unmeaningful to mutation-test — keeping it out avoids
 dragging the ≥80% mutation-score gate down with noise instead of signal.
 
+Two fixes from `/code-review`, both in the same function:
+- **Caret position** is now computed by transforming only the text before
+  the caret and measuring its length, not by clamping the pre-transform
+  index against the transformed string's length. A clamp only keeps the
+  result in range — it doesn't correct for a length-changing mapping
+  (`"ß" -> "SS"`) shifting everything after it, so it can stay in range
+  while still landing one position short. Verified with a direct
+  `fireEvent.change` reproducing a single edit that introduces a raw `"ß"`
+  immediately before the caret.
+- **DOM correction on React's Object.is bail-out**: if the transformed
+  value happens to equal the current state exactly (e.g. replacing an
+  already-uppercase character with its own lowercase form transforms back
+  to the same string), React skips re-rendering for that update entirely,
+  so the `<input value={...}>` prop is never re-applied. The handler now
+  also writes `el.value` directly, independent of whether React's own
+  re-render does the same.
+
 ## Interactions checked
 
 - **`normalizedName` / `findDuplicateByNormalizedName`**: no change needed.
@@ -114,19 +131,50 @@ an *exact* `name` match. If a code deploy of the new constant and the
 existing-data script's run on a database ever land out of lockstep, that
 exact-match lookup stops finding the live row under either casing and
 creates a *second* disconnected "shared" entity, forking future VA
-products from existing ones. Fixed by looking the entity up by
-`normalizedName` instead (`findFirst` + `create`, catching a `P2002`
-concurrent-create race by re-fetching) — `normalizeReferenceName("Various
-Artists") === normalizeReferenceName("VARIOUS ARTISTS")`, so the lookup
-finds the same row regardless of which casing is currently stored. The
-rename guard in `app/api/admin/artists/[id]/route.ts` got the same fix, for
-the same reason.
+products from existing ones. Fixed by looking the entity up two ways and
+reconciling — `/code-review` caught that the first fix (normalizedName
+alone) reintroduced the exact ambiguity this whole feature is about:
+`normalizedName` carries no unique constraint or tiebreak, so once both
+the legacy and live rows genuinely coexist, a bare lookup could
+nondeterministically return either one. The final version queries by
+`normalizedName` (catches the deploy-order case) **and** by the exact
+literal name (catches a row whose `normalizedName` hasn't been backfilled
+yet — schema default `""`), and **throws, naming every row, if more than
+one distinct candidate turns up** — it never silently picks one. Creation
+only happens with zero candidates; a concurrent-create race (`P2002`) is
+retried by re-fetching the exact name, which is always correct for that
+specific retry (that's exactly what just failed to insert) regardless of
+the winner's own `normalizedName` state. The rename guard in
+`app/api/admin/artists/[id]/route.ts` keeps the normalizedName-based check
+(single-row lookup by id, no ambiguity possible there) and additionally
+never force-writes an opportunistic uppercase promotion on a true no-op
+save (nothing the admin actually changed) — promoting *existing* data is
+this script's job, with its own collision detection; doing it on an
+incidental re-save risked a spurious `409` against a pre-existing
+near-duplicate pair the script hasn't resolved yet.
+
+`VARIOUS_ARTISTS_NORMALIZED_NAME` is exported once from
+`lib/resolve-artists.ts` and imported everywhere it's needed (the rename
+guard, this script's planner, the legacy importer's `skipName`) rather
+than each recomputing its own copy — `/code-review` flagged the triplication
+as a risk that a future change to the constant or to
+`normalizeReferenceName` could make the three call sites silently disagree
+about which row is "the" Various Artists entity.
 
 `scripts/migrate-legacy-data.ts`'s artist-import loop now also skips
 importing a row that normalizes to the same name as `VARIOUS_ARTISTS_NAME`
-— a *future* re-import never recreates the dead row once it's removed (see
-below), via a new opt-in `skipName` hook on the generic reference-table
-importer (default: never skip — every other entity is unaffected).
+— matched by `normalizedName`, not exact string equality, so a legacy row
+that differs only by whitespace is still caught — a *future* re-import
+never recreates the dead row once it's removed (see below), via a new
+opt-in `skipName` hook on the generic reference-table importer (default:
+never skip — every other entity is unaffected).
+
+`prisma/seed.ts`'s own sample-data seeding creates `Artist` rows too —
+`/code-review` caught that it still wrote raw mixed-case names with no
+`forceCapitals` call, which would both violate the invariant on every
+fresh seed and create a case-variant duplicate if the uppercase script had
+already run against that database. Fixed the same way as every other
+Artist-creating call site.
 
 ## `scripts/uppercase-names.ts` — the existing-data migration
 
