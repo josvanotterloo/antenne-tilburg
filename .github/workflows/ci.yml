@@ -133,7 +133,10 @@ jobs:
   # a push to master, not every push/PR: this is the slowest job and the
   # smoke-tested journey changes far less often than the rest of the app.
   e2e-smoke:
-    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    # TEMP: also allow this branch for a one-off trial run — revert before merge.
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/e2e-add-product-smoke')
     runs-on: ubuntu-latest
 
     services:
