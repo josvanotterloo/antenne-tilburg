@@ -72,7 +72,18 @@ describe("Combobox (server typeahead)", () => {
   });
 
   it("searches the server as the user types, debounced", async () => {
-    const user = userEvent.setup();
+    // Fake timers: under real wall-clock timing, a slow/contended run can
+    // let an intermediate keystroke's debounce window elapse before the
+    // next keystroke lands, firing it early and failing the `not.toContain`
+    // assertions below (flaky — see tasks/todo.md). `advanceTimers` makes
+    // userEvent step the fake clock forward by exactly its own simulated
+    // per-keystroke delay (not real time), so the debounce window's timing
+    // relative to each keystroke is deterministic. `shouldAdvanceTime` lets
+    // the fake clock also trickle forward on its own, which the final
+    // `await screen.findByRole` below needs — its internal polling loop
+    // runs on real timers regardless of this test's fake ones.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     setup();
 
     const input = screen.getByRole("combobox", { name: /genre/i });
@@ -89,6 +100,8 @@ describe("Combobox (server typeahead)", () => {
     expect(queries).toContain("tre");
     expect(queries).not.toContain("t");
     expect(queries).not.toContain("tr");
+
+    vi.useRealTimers();
   });
 
   it("offers a quick-add when there is no exact match, then selects the created item", async () => {
