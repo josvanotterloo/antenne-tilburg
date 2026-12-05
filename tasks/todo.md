@@ -148,7 +148,9 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 
 ### Platform / tech debt
 - [ ] **`feature/combobox-focus`: 4 review rounds, parked; needs a shared
-      state hook and the Playwright smoke test (Change 5) before merge.**
+      state hook before merge.** Change 5 (the Playwright smoke test) is
+      now merged (2026-12-05), so that precondition is met — the
+      remaining blocker is the shared state hook refactor.
 - [ ] **`.github/workflows/ci.yml`'s `ci` and `e2e-smoke` jobs duplicate
       their Postgres service block, `Enable pg_trgm`, and `Apply
       migrations` steps byte-for-byte** (flagged by `/code-review` on
@@ -167,24 +169,14 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       otherwise silently drop a needed lib), and apt-get over
       already-present packages is typically fast — not worth a
       conditional-install mechanism for a marginal saving.
-- [ ] **Flaky test: `components/ui/Combobox.test.tsx` — "searches the server
-      as the user types, debounced"** (found 2026-12-02, during
-      `chore/remove-product-cover-image`'s pre-merge full-suite run; that
-      branch never touches `Combobox`/`MultiCombobox` or their tests — see
-      its diffstat — so this is pre-existing, not introduced there).
-      Observed failure rate: 1 run out of 26 (the one full-suite run where
-      it first appeared; 20 isolated reruns of just this test and 5
-      subsequent full-suite reruns were all clean). The test types "tre"
-      with `userEvent` and real timers, then asserts the component's
-      debounce only ever sent the server one query ("tre"), never the
-      intermediate "t"/"tr" keystrokes — under real wall-clock timing, a
-      slow/contended run can let an intermediate keystroke's debounce
-      window elapse before the next keystroke lands, so it fires early and
-      the `not.toContain` assertions fail. Smallest proposed fix: switch
-      this test to `vi.useFakeTimers()` (with `userEvent.setup({ advanceTimers:
-      vi.advanceTimersByTime })` per Testing Library's documented pairing)
-      so the debounce window is advanced deterministically instead of
-      racing real time. Not yet implemented — awaiting go-ahead.
+- [x] **Flaky test: `components/ui/Combobox.test.tsx` — "searches the server
+      as the user types, debounced"** (found 2026-12-02; see history
+      above). Fixed on `feature/e2e-add-product-smoke` (2026-12-05) by
+      switching the test to `vi.useFakeTimers({ shouldAdvanceTime: true })`
+      with `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`,
+      cleanup in `try/finally` so a thrown assertion can't leak fake timers
+      into later tests. Verified with 20 isolated reruns of the test file
+      and 5 full-suite reruns, all clean.
 - [ ] **Go-live: configure stdout log retention.** `lib/log/log.ts`
       (`feature/observability-logging`) writes structured JSON to
       `console.log`/`console.error` only — no app-side file I/O, by design
@@ -323,7 +315,15 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1375 tests as of
+Done — Vitest runner + `run-tests` skill in place; 1381 tests as of
+`feature/e2e-add-product-smoke` (+6 net over the 1375-test
+`feature/remember-supplier` baseline: `lib/assert-scratch-database.ts`'s
+own 6-case test file. The Combobox debounce fix and the new Playwright
+spec add no Vitest cases — the fix changes an existing test's timer
+strategy without adding one, and the Playwright spec runs under its own
+runner (`npm run test:e2e`), excluded from this count via
+`vitest.config.ts`'s `exclude` list; see `docs/features/e2e-smoke-test.md`
+for that layer's own coverage), 2026-12-05. 1375 tests as of
 `feature/remember-supplier` (+31 net over the 1344-test
 `chore/remove-product-cover-image` baseline: `lib/supplier-memory.ts`,
 `lib/resolve-supplier.ts`, and `lib/product-errors.ts`'s own test files,
