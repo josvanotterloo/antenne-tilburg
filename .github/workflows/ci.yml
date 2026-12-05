@@ -179,10 +179,18 @@ jobs:
       # No new repository secrets: db:seed only needs these two env vars to
       # be non-empty strings, it never checks them against a stored value
       # (see lib/seed-users.ts) — so each run gets its own, never committed.
+      # ::add-mask:: registers each value with the Actions runner so it's
+      # redacted (***) in the log if anything ever prints it later in this
+      # job — writing to $GITHUB_ENV alone only passes the value to later
+      # steps, it doesn't mask it.
       - name: Generate ephemeral admin passwords
         run: |
-          echo "SEED_ADMIN_SHOP_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
-          echo "SEED_ADMIN_DEV_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+          SHOP_PW=$(openssl rand -hex 16)
+          DEV_PW=$(openssl rand -hex 16)
+          echo "::add-mask::$SHOP_PW"
+          echo "::add-mask::$DEV_PW"
+          echo "SEED_ADMIN_SHOP_PASSWORD=$SHOP_PW" >> "$GITHUB_ENV"
+          echo "SEED_ADMIN_DEV_PASSWORD=$DEV_PW" >> "$GITHUB_ENV"
 
       - name: Cache Playwright browsers
         uses: actions/cache@v4
