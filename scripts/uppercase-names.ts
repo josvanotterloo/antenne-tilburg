@@ -69,10 +69,6 @@ const TRANSACTION_MAX_WAIT_MS = 10_000;
 
 export interface UppercaseNamesTx {
   artist: {
-    update(args: {
-      where: { id: string };
-      data: { name: string; normalizedName: string };
-    }): Promise<unknown>;
     delete(args: { where: { id: string } }): Promise<unknown>;
   };
   $executeRaw(query: Prisma.Sql): Promise<number>;
@@ -291,21 +287,39 @@ export async function runUppercaseNames(
     return summary;
   }
 
-  let statementCount = 0;
+  // Chunked up front, outside the transaction callback — Prisma's
+  // interactive-transaction callback can be re-invoked on a retryable
+  // failure (e.g. a serialization error), so statementCount must be a
+  // deterministic count of the work planned, never a mutable counter
+  // incremented inside the (possibly-retried) callback itself.
+  const artistRenameChunks = chunk(artistPlan.toUpdate, BATCH_SIZE);
+  const resyncChunks = chunk(renamedArtistIds, BATCH_SIZE);
+  const catalogNumberChunks = chunk(catalogNumberPlan, BATCH_SIZE);
+  const contentsChunks = chunk(contentsPlan, BATCH_SIZE);
+  const statementCount =
+    (vaCleanup.action === "delete" ? 1 : 0) +
+    artistRenameChunks.length +
+    resyncChunks.length +
+    catalogNumberChunks.length +
+    contentsChunks.length;
+
   await prisma.$transaction(
     async (tx) => {
       if (vaCleanup.action === "delete") {
         await tx.artist.delete({ where: { id: vaCleanup.legacyRow.id } });
-        statementCount++;
       }
-      for (const update of artistPlan.toUpdate) {
-        await tx.artist.update({
-          where: { id: update.id },
-          data: { name: update.name, normalizedName: update.normalizedName },
-        });
-        statementCount++;
+      for (const batch of artistRenameChunks) {
+        const values = batch.map(
+          (u) => Prisma.sql`(${u.id}::text, ${u.name}::text, ${u.normalizedName}::text)`,
+        );
+        await tx.$executeRaw(Prisma.sql`
+          UPDATE "Artist" AS a
+          SET name = v.name, "normalizedName" = v."normalizedName"
+          FROM (VALUES ${Prisma.join(values)}) AS v(id, name, "normalizedName")
+          WHERE a.id = v.id
+        `);
       }
-      for (const idsChunk of chunk(renamedArtistIds, BATCH_SIZE)) {
+      for (const idsChunk of resyncChunks) {
         const values = idsChunk.map((id) => Prisma.sql`(${id}::text, ${newNameByArtistId.get(id)!}::text)`);
         await tx.$executeRaw(Prisma.sql`
           UPDATE "Product" p
@@ -314,27 +328,24 @@ export async function runUppercaseNames(
           JOIN (VALUES ${Prisma.join(values)}) AS v(id, name) ON v.id = pa."artistId"
           WHERE pa."productId" = p.id AND pa.position = 0 AND p."primaryArtistName" IS DISTINCT FROM v.name
         `);
-        statementCount++;
       }
-      for (const batch of chunk(catalogNumberPlan, BATCH_SIZE)) {
+      for (const batch of catalogNumberChunks) {
         const values = batch.map((u) => Prisma.sql`(${u.id}::text, ${u.value}::text)`);
         await tx.$executeRaw(Prisma.sql`
           UPDATE "Product" AS p
           SET "catalogNumber" = v.value
           FROM (VALUES ${Prisma.join(values)}) AS v(id, value)
-          WHERE p.id = v.id
+          WHERE p.id = v.id AND p."catalogNumber" IS DISTINCT FROM v.value
         `);
-        statementCount++;
       }
-      for (const batch of chunk(contentsPlan, BATCH_SIZE)) {
+      for (const batch of contentsChunks) {
         const values = batch.map((u) => Prisma.sql`(${u.id}::text, ${u.value}::text)`);
         await tx.$executeRaw(Prisma.sql`
           UPDATE "Product" AS p
           SET "contents" = v.value
           FROM (VALUES ${Prisma.join(values)}) AS v(id, value)
-          WHERE p.id = v.id
+          WHERE p.id = v.id AND p."contents" IS DISTINCT FROM v.value
         `);
-        statementCount++;
       }
     },
     { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS },

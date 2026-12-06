@@ -102,11 +102,10 @@ function createFakeDelegate(artistCount: number, productCount: number) {
     return products;
   });
 
-  const txArtistUpdate = vi.fn(async () => undefined);
   const txArtistDelete = vi.fn(async () => undefined);
   const txExecuteRaw = vi.fn(async (query: Prisma.Sql) => query.values.length);
   const tx: UppercaseNamesTx = {
-    artist: { update: txArtistUpdate, delete: txArtistDelete },
+    artist: { delete: txArtistDelete },
     $executeRaw: txExecuteRaw,
   };
   const transaction = vi.fn((fn: (tx: UppercaseNamesTx) => Promise<unknown>) => fn(tx));
@@ -123,7 +122,6 @@ function createFakeDelegate(artistCount: number, productCount: number) {
     artistFindMany,
     productArtistFindMany,
     productFindMany,
-    txArtistUpdate,
     txArtistDelete,
     txExecuteRaw,
     transaction,
@@ -158,7 +156,9 @@ describe("runUppercaseNames — regression shape guard against the P2035 bug cla
     expect(txExecuteRaw.mock.calls.length).toBeGreaterThan(1); // chunked into several statements
     for (const call of txExecuteRaw.mock.calls) {
       const sql = call[0] as Prisma.Sql;
-      expect(sql.values.length).toBeLessThanOrEqual(BATCH_SIZE * 2);
+      // Artist-rename VALUES tuples carry 3 columns (id, name, normalizedName);
+      // every other raw-SQL call carries 2 — BATCH_SIZE*3 is the true worst case.
+      expect(sql.values.length).toBeLessThanOrEqual(BATCH_SIZE * 3);
     }
   });
 
@@ -201,7 +201,7 @@ describe("runUppercaseNames — RunSummary return value", () => {
     });
     expect(summary.wrote).toBe(true);
     expect(summary.artistsRenamed).toBe(1);
-    // 1 artist rename (plain update) + 1 chunked primaryArtistName resync statement.
+    // 1 chunked artist-rename statement + 1 chunked primaryArtistName resync statement.
     expect(summary.statementCount).toBe(2);
   });
 });
@@ -215,8 +215,8 @@ describe("runUppercaseNames — collision reporting stays read-only, with link c
       { id: "a1", name: "Jeff Mills", normalizedName: "jeff mills" },
       { id: "a2", name: "JEFF MILLS", normalizedName: "jeff mills" },
     ];
-    const txArtistUpdate = vi.fn();
     const txArtistDelete = vi.fn();
+    const txExecuteRaw = vi.fn(async () => 0);
     const delegate: UppercaseNamesDelegate = {
       artist: { findMany: vi.fn(async () => artists) },
       productArtist: {
@@ -228,7 +228,7 @@ describe("runUppercaseNames — collision reporting stays read-only, with link c
       },
       product: { findMany: vi.fn(async () => []) },
       $transaction: vi.fn((fn: (tx: UppercaseNamesTx) => Promise<unknown>) =>
-        fn({ artist: { update: txArtistUpdate, delete: txArtistDelete }, $executeRaw: vi.fn(async () => 0) }),
+        fn({ artist: { delete: txArtistDelete }, $executeRaw: txExecuteRaw }),
       ) as unknown as UppercaseNamesDelegate["$transaction"],
     };
 
@@ -243,9 +243,10 @@ describe("runUppercaseNames — collision reporting stays read-only, with link c
         (line) => line.includes('"Jeff Mills" (id a1, 3 links)') && line.includes('"JEFF MILLS" (id a2, 7 links)'),
       ),
     ).toBe(true);
-    // Read-only: no write path exists for a collision, ever.
-    expect(txArtistUpdate).not.toHaveBeenCalled();
+    // Read-only: no write path exists for a collision, ever (and a dry run
+    // never even opens the transaction).
     expect(txArtistDelete).not.toHaveBeenCalled();
+    expect(txExecuteRaw).not.toHaveBeenCalled();
 
     vi.restoreAllMocks();
   });
