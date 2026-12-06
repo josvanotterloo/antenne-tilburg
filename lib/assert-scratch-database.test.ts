@@ -15,10 +15,22 @@ describe("assertScratchDatabase", () => {
     ).not.toThrow();
   });
 
-  it("allows a database name containing \"scale\" (and neither \"e2e\" nor \"test\")", () => {
+  it("allows a database name containing \"scale_scratch\" or \"scale-scratch\"", () => {
     expect(() =>
       assertScratchDatabase("postgresql://user@localhost:5432/antenne_tilburg_scale_scratch"),
     ).not.toThrow();
+    expect(() =>
+      assertScratchDatabase("postgresql://user@localhost:5432/antenne-tilburg-scale-scratch"),
+    ).not.toThrow();
+  });
+
+  it("rejects a bare \"scale\" substring with no \"_scratch\"/\"-scratch\" suffix — too common in real names (Scaleway, autoscale) to allow broadly", () => {
+    expect(() =>
+      assertScratchDatabase("postgresql://user@localhost:5432/acme_scaleway_prod"),
+    ).toThrow(/Refusing to run against database/);
+    expect(() =>
+      assertScratchDatabase("postgresql://user@localhost:5432/antenne_tilburg_autoscale"),
+    ).toThrow(/Refusing to run against database/);
   });
 
   it("is case-insensitive", () => {
