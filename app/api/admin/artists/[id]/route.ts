@@ -77,16 +77,24 @@ export async function PATCH(req: Request, ctx: RouteContext) {
     ]);
     return NextResponse.json(updated);
   } catch (error) {
-    if (nameUnchanged && prismaErrorCode(error) === "P2002") {
-      // The admin's save didn't change the normalized identity (most
-      // likely an incidental re-save, nothing actually typed), and the
-      // forced-capitals form happens to collide with a pre-existing
-      // near-duplicate pair scripts/uppercase-names.ts's collision
-      // detector already knows about but deliberately leaves untouched
-      // (see docs/features/uppercase-names.md) — never surface this as a
-      // save failure for an edit the admin may not even have intended;
-      // the stored row is simply left as it was.
-      return NextResponse.json({ id, name: existing!.name });
+    // Swallow P2002 only when the save is a pure capitals-promotion of
+    // what's already stored (forceCapitals(existing.name) === name) — the
+    // "nothing actually typed, incidental re-save" case, where the only
+    // thing that would change is casing the admin didn't ask to change,
+    // and it happens to collide with a pre-existing near-duplicate pair
+    // scripts/uppercase-names.ts's collision detector already knows about
+    // but deliberately leaves untouched (see docs/features/
+    // uppercase-names.md). `nameUnchanged` (normalizedName-based, above)
+    // is too broad for this: it's also true for a genuine edit like fixing
+    // a double space ("JEFF  MILLS" -> "JEFF MILLS"), which must still
+    // surface a real collision as an error instead of silently discarding
+    // the admin's edit and reporting success with the old, uncorrected name.
+    if (
+      existing &&
+      forceCapitals(existing.name) === name &&
+      prismaErrorCode(error) === "P2002"
+    ) {
+      return NextResponse.json({ id, name: existing.name });
     }
     const response = prismaErrorResponse(error, {
       P2002: { status: 409, body: { error: `"${name}" already exists` } },

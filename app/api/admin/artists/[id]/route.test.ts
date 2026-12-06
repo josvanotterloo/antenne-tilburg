@@ -105,6 +105,28 @@ describe("PATCH /api/admin/artists/[id]", () => {
     });
   });
 
+  it("surfaces a 409, not a silent no-op, when a deliberate edit collides with a different existing row", async () => {
+    // Same normalizedName as the "still persists a deliberate edit" case
+    // above, but this time the write actually collides -- forceCapitals of
+    // the *stored* name ("JEFF  MILLS", double space) is not equal to the
+    // requested name ("JEFF MILLS"), so this is a real edit, not a pure
+    // capitals promotion, and a P2002 here must be a genuine 409, never
+    // silently swallowed with the old, uncorrected name.
+    vi.mocked(db.artist.findUnique).mockResolvedValue({
+      name: "JEFF  MILLS",
+      normalizedName: "jeff mills",
+    } as never);
+    vi.mocked(db.artist.update).mockRejectedValue({ code: "P2002" });
+
+    const res = await PATCH(jsonRequest({ name: "Jeff Mills" }), ctx("1"));
+
+    expect(res.status).toBe(409);
+    expect(db.artist.update).toHaveBeenCalledWith({
+      where: { id: "1" },
+      data: { name: "JEFF MILLS", normalizedName: "jeff mills" },
+    });
+  });
+
   it("rejects a blank name with 400 and does not write", async () => {
     const res = await PATCH(jsonRequest({ name: "   " }), ctx("1"));
     expect(res.status).toBe(400);
