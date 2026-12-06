@@ -272,6 +272,40 @@ describe("runUppercaseNames — RunSummary return value", () => {
   });
 });
 
+describe("runUppercaseNames — Product.updatedAt is never bumped", () => {
+  it("sets updatedAt on the Artist rename write, but never on any Product write (primaryArtistName resync, catalogNumber, contents)", async () => {
+    // lib/catalog.ts's isRestock() treats `updatedAt - createdAt > 60s` as
+    // "recently restocked" -- consumed by the public catalog API, the stock
+    // listing/detail pages' restock badge, and the newsletter arrivals' " *"
+    // marker. A pure case-normalization write must never look like a
+    // restock, so none of the three Product writes may touch updatedAt.
+    // Artist.updatedAt has no reader anywhere in this codebase (grepped,
+    // not assumed), so bumping it there is harmless and matches what a
+    // normal .update() call would have done. See docs/features/
+    // uppercase-names.md's "Pre-merge review" section.
+    const { delegate, txExecuteRaw } = createFakeDelegate(1, 1);
+    await runUppercaseNames(delegate, "postgresql://user@localhost:5432/x_test", {
+      apply: true,
+      confirmDb: "x_test",
+    });
+
+    const calls = txExecuteRaw.mock.calls.map((c) => (c[0] as Prisma.Sql).strings.join(""));
+    expect(calls.length).toBeGreaterThan(0);
+    const artistCalls = calls.filter((sql) => sql.includes('UPDATE "Artist"'));
+    const productCalls = calls.filter((sql) => sql.includes('UPDATE "Product"'));
+    expect(artistCalls.length + productCalls.length).toBe(calls.length); // every call classified
+
+    expect(artistCalls.length).toBeGreaterThan(0);
+    for (const sql of artistCalls) {
+      expect(sql).toContain('"updatedAt" = now()');
+    }
+    expect(productCalls.length).toBeGreaterThan(0);
+    for (const sql of productCalls) {
+      expect(sql).not.toContain("updatedAt");
+    }
+  });
+});
+
 describe("runUppercaseNames — collision reporting stays read-only, with link counts", () => {
   it("reports each colliding row's id, name, and real ProductArtist link count — never merges", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
