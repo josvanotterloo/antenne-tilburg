@@ -382,6 +382,96 @@ assumption doesn't hold; running `scripts/uppercase-names.ts --apply`
 against any real dev/production database as part of this branch — only
 after the user separately says so.
 
+## Fixed: P2035 at scale
+
+A dry run against the real dev database (`antenne_tilburg`: 38,760 artists,
+~40,000 products — never written to, dry run only) crashed with Postgres
+error P2035 ("too many bind variables... received 32768") in the
+`primaryArtistName` resync step, and separately would have hit Prisma's
+default 5-second interactive-transaction timeout on the apply path's
+~31,000-operation `$transaction` array.
+
+**Root cause**, confirmed by auditing every query in the script: only the
+resync step's `Product.findMany` had the crashing shape — an unfiltered
+top-level `findMany` over every product, with a nested, filtered
+`productArtists` relation select. Prisma's relation-loading strategy for a
+filtered to-many relation under an unfiltered parent issues a secondary
+query with one bind parameter per parent row, hitting Postgres's hard
+32,767-parameter ceiling. Steps 1–3 are all flat selects with zero per-row
+bind params (scale-proof by construction, not just by luck).
+
+**Fix:**
+- The resync step now starts from the small set of artists actually being
+  renamed (`artistPlan.toUpdate`), not from the whole `Product` table —
+  chunked (`BATCH_SIZE = 500`, matching `scripts/migrate-legacy-data.ts`'s
+  own precedent) at every step, so it stays safe even if a future run
+  renamed far more than today's handful of artists.
+- `primaryArtistName`/`catalogNumber`/`contents` writes moved to chunked,
+  set-based `UPDATE ... FROM (VALUES ...)` raw SQL via `$executeRaw` +
+  `Prisma.sql` — **the first raw-SQL write anywhere in this codebase**
+  (every existing raw SQL use was a `Prisma.sql` *read*). Chosen over
+  chunked `prisma.update()` calls because it's materially faster (one
+  statement per 500-row chunk instead of 500 round-trips) while staying
+  exactly as safe: every value is still 100% JS-computed via
+  `forceCapitals` and bound as a `Prisma.sql` template parameter, never
+  string-concatenated — this never uses Postgres's `UPPER()`, which
+  doesn't reliably reproduce `forceCapitals`'s Unicode case mapping (e.g.
+  `ß→SS`).
+- The **entire apply now runs inside one `prisma.$transaction` with an
+  explicit 10-minute timeout** (`{ timeout: 600_000, maxWait: 10_000 }`) —
+  every chunk above is a statement *inside* this one transaction, never a
+  separate commit, so a crash leaves nothing half-applied. 10 minutes is
+  deliberately generous: see the scale-test timings below.
+- `runUppercaseNames`'s Prisma client is now dependency-injected, so a new
+  mocked-Prisma test (`scripts/uppercase-names.test.ts`) can assert, with a
+  ≥60,000-row synthetic fixture and no real database, that no query or
+  write this script issues ever carries more than `BATCH_SIZE * 2`
+  parameters, and that no `product.findMany` call omits an explicit
+  `where` or nests one inside a relation select — the exact shape that
+  crashed. **This is a static shape guard, not proof of safety at scale**
+  — it runs in the normal Vitest suite on every push, but the real proof
+  is `scripts/verify-scale.ts` below.
+
+**Collision reporting** (artist-name collisions, e.g. `Jeff Mills` /
+`JEFF MILLS`) stays exactly as before — always read-only, never
+auto-merged — but now also prints each row's real `ProductArtist` link
+count (already fetched in Step 1), so resolving one by hand doesn't
+require a separate manual query first.
+
+## Scale verification
+
+`scripts/verify-scale.ts` (a plain `tsx` script, not a Vitest file —
+guarded by `assertScratchDatabase`, extended to also accept "scale" in the
+database name) seeds a scratch database directly via raw SQL
+`generate_series` with 40,000 artists and 50,000 products — including the
+5 real collision pairs from the crash and the live/legacy Various Artists
+pair — then runs a dry run, `--apply`, and `--apply` again (idempotency),
+and checks a random 200-row sample's actual post-apply values against
+independently-known expected values.
+
+**Measured, against `antenne_tilburg_scale_scratch`** (2026-12-06, local):
+
+| Phase | Time | Notes |
+|---|---|---|
+| Seed | 7.06s | 40,000 artists + 50,000 products + links, via `generate_series` |
+| Dry run | 2.35s | read-only |
+| Apply | 43.21s | 40,283 SQL statements, well inside the 10-minute timeout |
+| Second apply (idempotency) | 0.31s | 0 statements — confirmed 0 rows changed |
+| 200-row sample check | 0.01s | 150 products + 50 artists, all matched |
+
+**Read the 43.21s apply time with one caveat**: of the 40,283 statements,
+40,001 are individual `tx.artist.update()` calls (one per renamed artist —
+artist renames are *not* chunked/batched into raw SQL, since the real
+production data has only ~5 collision-filtered renames, not tens of
+thousands). This scale test deliberately made every one of its 40,000
+generic artists need renaming to stress the *other* chunked paths
+(resync/catalogNumber/contents), which inflates this number far past any
+real-world shape — the actual production run will issue a few hundred
+statements, not 40,283. If a future dataset genuinely needed tens of
+thousands of simultaneous artist renames, batching those too (the same
+`UPDATE ... FROM (VALUES ...)` pattern used elsewhere) would be the next
+thing to revisit; not needed today.
+
 ## Known future-merge cost
 
 `feature/combobox-focus` (parked, not merged) already rewrites
