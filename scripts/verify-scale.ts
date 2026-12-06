@@ -145,7 +145,14 @@ async function verifySample(prisma: PrismaClient): Promise<string[]> {
   const productIndexes = randomDistinct(SAMPLE_PRODUCT_COUNT, PRODUCT_COUNT);
   const products = await prisma.product.findMany({
     where: { id: { in: productIndexes.map((i) => `scale-product-${i}`) } },
-    select: { id: true, catalogNumber: true, contents: true, primaryArtistName: true },
+    select: {
+      id: true,
+      catalogNumber: true,
+      contents: true,
+      primaryArtistName: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
   for (const i of productIndexes) {
     const product = products.find((p) => p.id === `scale-product-${i}`);
@@ -170,20 +177,42 @@ async function verifySample(prisma: PrismaClient): Promise<string[]> {
         `scale-product-${i}.primaryArtistName: expected "${expected.primaryArtistName}", got "${product.primaryArtistName}"`,
       );
     }
+    // lib/catalog.ts's isRestock() treats updatedAt - createdAt > 60s as
+    // "recently restocked" (public catalog API, stock pages, newsletter
+    // arrivals) -- this migration must never look like a restock, so
+    // updatedAt must still equal createdAt (the row's own INSERT-time
+    // default, untouched by any of this run's writes).
+    if (product.updatedAt.getTime() !== product.createdAt.getTime()) {
+      mismatches.push(
+        `scale-product-${i}.updatedAt: expected it to equal createdAt (${product.createdAt.toISOString()}), ` +
+          `got "${product.updatedAt.toISOString()}" -- this migration must never bump Product.updatedAt`,
+      );
+    }
   }
 
   const artistIndexes = randomDistinct(SAMPLE_ARTIST_COUNT, ARTIST_COUNT);
   const artists = await prisma.artist.findMany({
     where: { id: { in: artistIndexes.map((i) => `scale-artist-${i}`) } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, createdAt: true, updatedAt: true },
   });
   for (const i of artistIndexes) {
     const artist = artists.find((a) => a.id === `scale-artist-${i}`);
     const expected = forceCapitals(`artist ${i}`);
     if (!artist) {
       mismatches.push(`scale-artist-${i}: not found`);
-    } else if (artist.name !== expected) {
-      mismatches.push(`scale-artist-${i}.name: expected "${expected}", got "${artist.name}"`);
+    } else {
+      if (artist.name !== expected) {
+        mismatches.push(`scale-artist-${i}.name: expected "${expected}", got "${artist.name}"`);
+      }
+      // Unlike Product, nothing reads Artist.updatedAt (grepped, not
+      // assumed) -- it's expected to be bumped by the rename write, same
+      // as a normal .update() call would do.
+      if (artist.updatedAt.getTime() <= artist.createdAt.getTime()) {
+        mismatches.push(
+          `scale-artist-${i}.updatedAt: expected it to be bumped past createdAt (${artist.createdAt.toISOString()}), ` +
+            `got "${artist.updatedAt.toISOString()}"`,
+        );
+      }
     }
   }
 
