@@ -179,6 +179,30 @@ describe("runUppercaseNames — regression shape guard against the P2035 bug cla
   });
 });
 
+describe("runUppercaseNames — --apply safety checks", () => {
+  it("rejects --apply with a --confirm-db that doesn't match the connected database, without writing anything", async () => {
+    const { delegate, transaction } = createFakeDelegate(0, 0);
+    await expect(
+      runUppercaseNames(delegate, "postgresql://user@localhost:5432/scale_test_scratch", {
+        apply: true,
+        confirmDb: "some_other_db",
+      }),
+    ).rejects.toThrow(/does not match the connected database/);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects --apply with no --confirm-db at all, without writing anything", async () => {
+    const { delegate, transaction } = createFakeDelegate(0, 0);
+    await expect(
+      runUppercaseNames(delegate, "postgresql://user@localhost:5432/scale_test_scratch", {
+        apply: true,
+        confirmDb: null,
+      }),
+    ).rejects.toThrow(/requires --confirm-db/);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+});
+
 describe("runUppercaseNames — RunSummary return value", () => {
   it("reports wrote:false and zero counts on a no-op dry run", async () => {
     const { delegate } = createFakeDelegate(0, 0);
