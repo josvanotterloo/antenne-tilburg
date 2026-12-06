@@ -123,11 +123,25 @@ function printFieldSamples(plan: { id: string; value: string }[], beforeById: Ma
   }
 }
 
+// Returned regardless of dry-run vs. apply, so a caller (scripts/verify-scale.ts,
+// in particular) can check exact counts — e.g. that a second --apply run
+// changed 0 rows — without scraping console output.
+export interface RunSummary {
+  wrote: boolean;
+  statementCount: number;
+  vaDeleted: boolean;
+  artistsRenamed: number;
+  collisionGroups: number;
+  catalogNumberUpdates: number;
+  contentsUpdates: number;
+  primaryArtistNameResyncs: number;
+}
+
 export async function runUppercaseNames(
   prisma: UppercaseNamesDelegate,
   databaseUrl: string | undefined,
   options: { apply: boolean; confirmDb: string | null },
-): Promise<void> {
+): Promise<RunSummary> {
   const { apply, confirmDb } = options;
 
   let dbName = "(unresolvable)";
@@ -259,9 +273,20 @@ export async function runUppercaseNames(
   );
   console.log(`Product.primaryArtistName: ${resyncPlan.length} to resync.`);
 
+  const summary: RunSummary = {
+    wrote: false,
+    statementCount: 0,
+    vaDeleted: vaCleanup.action === "delete",
+    artistsRenamed: artistPlan.toUpdate.length,
+    collisionGroups: artistPlan.collisions.length,
+    catalogNumberUpdates: catalogNumberPlan.length,
+    contentsUpdates: contentsPlan.length,
+    primaryArtistNameResyncs: resyncPlan.length,
+  };
+
   if (!apply) {
     console.log("Dry run complete — no changes written. Re-run with --apply --confirm-db=<name> to write.");
-    return;
+    return summary;
   }
 
   let statementCount = 0;
@@ -319,6 +344,8 @@ export async function runUppercaseNames(
       `${artistPlan.toUpdate.length} artist(s) renamed, ${resyncPlan.length} primaryArtistName resync(s), ` +
       `${catalogNumberPlan.length} catalogNumber(s), ${contentsPlan.length} contents field(s).`,
   );
+
+  return { ...summary, wrote: true, statementCount };
 }
 
 const prisma = new PrismaClient();

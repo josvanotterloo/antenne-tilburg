@@ -174,6 +174,38 @@ describe("runUppercaseNames — regression shape guard against the P2035 bug cla
   });
 });
 
+describe("runUppercaseNames — RunSummary return value", () => {
+  it("reports wrote:false and zero counts on a no-op dry run", async () => {
+    const { delegate } = createFakeDelegate(0, 0);
+    const summary = await runUppercaseNames(delegate, "postgresql://user@localhost:5432/x_test", {
+      apply: false,
+      confirmDb: null,
+    });
+    expect(summary).toEqual({
+      wrote: false,
+      statementCount: 0,
+      vaDeleted: false,
+      artistsRenamed: 0,
+      collisionGroups: 0,
+      catalogNumberUpdates: 0,
+      contentsUpdates: 0,
+      primaryArtistNameResyncs: 0,
+    });
+  });
+
+  it("reports wrote:true and the real statement count on apply", async () => {
+    const { delegate } = createFakeDelegate(1, 0);
+    const summary = await runUppercaseNames(delegate, "postgresql://user@localhost:5432/x_test", {
+      apply: true,
+      confirmDb: "x_test",
+    });
+    expect(summary.wrote).toBe(true);
+    expect(summary.artistsRenamed).toBe(1);
+    // 1 artist rename (plain update) + 1 chunked primaryArtistName resync statement.
+    expect(summary.statementCount).toBe(2);
+  });
+});
+
 describe("runUppercaseNames — collision reporting stays read-only, with link counts", () => {
   it("reports each colliding row's id, name, and real ProductArtist link count — never merges", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
