@@ -50,8 +50,11 @@ const LEGACY_UNSET_DATE = 19001231;
 // uppercase — see docs/features/uppercase-names.md and
 // scripts/uppercase-names.ts's dedicated cleanup step, which removes this
 // legacy row (once confirmed unused for linking) so a fresh re-import
-// never recreates it (skipName below).
-const LEGACY_VA_ARTIST_NAME = "VARIOUS ARTISTS";
+// never recreates it (skipName below). Matched by normalizedName
+// everywhere (both skipName and legacyArtistIsVAPlaceholder below), not
+// the exact literal, via the same VARIOUS_ARTISTS_NORMALIZED_NAME import
+// resolve-artists.ts exports — a separate local constant here would risk
+// drifting from it.
 
 interface SkipEntry {
   table: string;
@@ -395,8 +398,15 @@ async function importProducts(
     // table backing is thin (0 or 1 rows) that the row-count check alone
     // would miss and miscategorize as a normal single-artist product named
     // "VARIOUS ARTISTS".
+    // normalizedName-based, not exact — matches skipName's own matching
+    // above; a whitespace-variant legacy row (e.g. "VARIOUS  ARTISTS")
+    // must still be recognized here, or it's neither linked to the live
+    // VA entity nor resolvable as a normal artist (skipName already
+    // dropped it from `maps.artist`) and the product is wrongly lost
+    // entirely ("no resolvable artist").
     const legacyArtistIsVAPlaceholder =
-      maps.artistName.get(num(row.artist_id)) === LEGACY_VA_ARTIST_NAME;
+      normalizeReferenceName(maps.artistName.get(num(row.artist_id)) ?? "") ===
+      VARIOUS_ARTISTS_NORMALIZED_NAME;
     const isVariousArtists = legacyArtistIsVAPlaceholder || contentsForProduct.length >= 2;
 
     let resolvedLinks: { artistId: string; name: string }[];
