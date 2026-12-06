@@ -210,6 +210,12 @@ async function main() {
         // renamed — promoting existing data to capitals is
         // scripts/uppercase-names.ts's job, with its own collision
         // detection (see docs/features/uppercase-names.md).
+        // Unlike resolveVariousArtists's find-then-create, this has no
+        // P2002 retry for a concurrent create racing on the same name —
+        // deliberately: this loop runs sequentially over SAMPLE_PRODUCTS,
+        // none of which currently share an artist, and this script is
+        // dev-seed-only, never run concurrently. Add the retry if either
+        // assumption changes.
         const found = await prisma.artist.findFirst({ where: { normalizedName } });
         const artist = found ?? (await prisma.artist.create({ data: { name, normalizedName } }));
         return { artistId: artist.id, position };
