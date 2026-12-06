@@ -16,12 +16,12 @@ export function assertScratchDatabase(databaseUrl: string | undefined): void {
   }
 
   const lower = databaseName.toLowerCase();
-  if (!lower.includes("e2e") && !lower.includes("test")) {
+  if (!lower.includes("e2e") && !lower.includes("test") && !lower.includes("scale")) {
     throw new Error(
       `Refusing to run against database "${databaseName}" — its name must ` +
-        'contain "e2e" or "test" (case-insensitive). This script creates ' +
-        "real rows and is not safe to run against a real database. Point " +
-        "DATABASE_URL at a scratch database instead.",
+        'contain "e2e", "test", or "scale" (case-insensitive). This script ' +
+        "creates real rows and is not safe to run against a real database. " +
+        "Point DATABASE_URL at a scratch database instead.",
     );
   }
 }

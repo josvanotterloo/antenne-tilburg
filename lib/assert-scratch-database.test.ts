@@ -15,6 +15,12 @@ describe("assertScratchDatabase", () => {
     ).not.toThrow();
   });
 
+  it("allows a database name containing \"scale\" (and neither \"e2e\" nor \"test\")", () => {
+    expect(() =>
+      assertScratchDatabase("postgresql://user@localhost:5432/antenne_tilburg_scale_scratch"),
+    ).not.toThrow();
+  });
+
   it("is case-insensitive", () => {
     expect(() =>
       assertScratchDatabase("postgresql://user@localhost:5432/Antenne_E2E_Scratch"),
