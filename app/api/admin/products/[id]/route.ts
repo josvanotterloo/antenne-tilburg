@@ -4,7 +4,11 @@ import { requireAdmin } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { NOT_FOUND, prismaErrorResponse } from "@/lib/prisma-error";
 import { parseProductInput, toProductData } from "@/lib/product-input";
-import { resolveArtists, resolveVariousArtists } from "@/lib/resolve-artists";
+import {
+  resolveArtists,
+  resolveVariousArtists,
+  VariousArtistsAmbiguousError,
+} from "@/lib/resolve-artists";
 import { resolveGenres } from "@/lib/resolve-genres";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -41,9 +45,18 @@ export async function PATCH(req: Request, ctx: RouteContext) {
 
   // Every selected artist must still exist, not just the primary one (see
   // the matching comment in ../route.ts's POST).
-  const artists = parsed.data.isVariousArtists
-    ? [await resolveVariousArtists(db.artist)]
-    : await resolveArtists(db.artist, parsed.data.artistIds);
+  let artists;
+  try {
+    artists = parsed.data.isVariousArtists
+      ? [await resolveVariousArtists(db.artist)]
+      : await resolveArtists(db.artist, parsed.data.artistIds);
+  } catch (error) {
+    // See the matching comment in ../route.ts's POST.
+    if (error instanceof VariousArtistsAmbiguousError) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    throw error;
+  }
   if (!artists) {
     return NextResponse.json(
       { error: "Selected artist no longer exists" },

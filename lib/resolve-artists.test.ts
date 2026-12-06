@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   resolveArtists,
   resolveVariousArtists,
+  VariousArtistsAmbiguousError,
   VARIOUS_ARTISTS_NAME,
   type ArtistDelegate,
   type VariousArtistsDelegate,
@@ -125,6 +126,18 @@ describe("resolveVariousArtists", () => {
     await expect(resolveVariousArtists(delegate)).rejects.toThrow(/live-id/);
     await expect(resolveVariousArtists(delegate)).rejects.toThrow(/legacy-id/);
     expect(delegate.create).not.toHaveBeenCalled();
+  });
+
+  it("throws a named, catchable error type for the ambiguous case, not a bare Error", async () => {
+    const delegate = fakeDelegate({
+      byNormalized: [
+        { id: "a", name: "Various Artists" },
+        { id: "b", name: "VARIOUS ARTISTS" },
+      ],
+    });
+    await expect(resolveVariousArtists(delegate)).rejects.toBeInstanceOf(
+      VariousArtistsAmbiguousError,
+    );
   });
 
   it("creates the entity under the literal uppercase name when none exists", async () => {

@@ -9,7 +9,11 @@ import {
   DANGLING_SUPPLIER_REFERENCE_ERROR,
 } from "@/lib/product-errors";
 import { parseProductInput, toProductData } from "@/lib/product-input";
-import { resolveArtists, resolveVariousArtists } from "@/lib/resolve-artists";
+import {
+  resolveArtists,
+  resolveVariousArtists,
+  VariousArtistsAmbiguousError,
+} from "@/lib/resolve-artists";
 import { resolveGenres } from "@/lib/resolve-genres";
 import { resolveSupplier } from "@/lib/resolve-supplier";
 import { applyStockTransaction } from "@/lib/stock";
@@ -57,9 +61,22 @@ export async function POST(req: Request) {
     // Various Artists products skip that lookup entirely — the shared VA
     // entity is resolved (created on first use) server-side instead of
     // trusting client-supplied artistIds.
-    const artists = parsed.data.isVariousArtists
-      ? [await resolveVariousArtists(db.artist)]
-      : await resolveArtists(db.artist, parsed.data.artistIds);
+    let artists;
+    try {
+      artists = parsed.data.isVariousArtists
+        ? [await resolveVariousArtists(db.artist)]
+        : await resolveArtists(db.artist, parsed.data.artistIds);
+    } catch (error) {
+      // A real data problem (two Various Artists candidates — see
+      // lib/resolve-artists.ts), not a client input error: still a loud
+      // 500 (visible in monitoring), but with the actual message instead
+      // of an opaque framework error, since there's a concrete next step
+      // (run scripts/uppercase-names.ts's cleanup) an operator can act on.
+      if (error instanceof VariousArtistsAmbiguousError) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      throw error;
+    }
     if (!artists) {
       return NextResponse.json(
         { error: "Selected artist no longer exists" },

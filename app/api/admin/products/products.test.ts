@@ -97,7 +97,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockRequireAdmin.mockResolvedValue(null);
   mockRequireAdminUserId.mockResolvedValue({ userId: "u1" });
-  artist.findMany.mockResolvedValue([{ id: "a1", name: "Vril" }]);
+  // Discriminates by the `where` shape, not a blanket return: resolveArtists'
+  // by-id lookup and resolveVariousArtists' normalizedName-candidate lookup
+  // both go through this same mocked findMany. A blanket mock would answer
+  // the VA lookup with the unrelated "Vril" fixture, silently making a VA
+  // product link to the wrong artist in any test that forgets to override
+  // this — same mistake `/code-review` caught once already here.
+  artist.findMany.mockImplementation(
+    async ({ where }: { where?: { id?: { in: string[] }; normalizedName?: string } }) =>
+      where?.id ? [{ id: "a1", name: "Vril" }] : [],
+  );
   artist.findFirst.mockResolvedValue(null); // no existing VA entity by default
   artist.create.mockResolvedValue({ id: "va1", name: "VARIOUS ARTISTS" });
   genre.findMany.mockResolvedValue([{ id: "g1", name: "Techno" }]);
@@ -307,10 +316,6 @@ describe("POST /api/admin/products", () => {
 
   it("links the Various Artists entity (creating it if absent) and stores contents in capitals", async () => {
     product.create.mockResolvedValue(ROW);
-    // resolveVariousArtists looks up candidates two ways (normalizedName
-    // and exact name) before creating — neither should find the unrelated
-    // "Vril" fixture the beforeEach default returns for the id-lookup path.
-    artist.findMany.mockResolvedValue([]);
     const res = await POST(
       jsonReq("POST", {
         ...validBody,
@@ -342,7 +347,6 @@ describe("POST /api/admin/products", () => {
 
   it("reuses the same Various Artists entity id across separate VA products", async () => {
     product.create.mockResolvedValue(ROW);
-    artist.findMany.mockResolvedValue([]); // no normalizedName candidates either call
     // The first save's create becomes the second save's exact-name findFirst result.
     artist.findFirst
       .mockResolvedValueOnce(null)
@@ -357,6 +361,23 @@ describe("POST /api/admin/products", () => {
     expect(calls[0][0].data.productArtists.create[0].artistId).toBe("va1");
     expect(calls[1][0].data.productArtists.create[0].artistId).toBe("va1");
     expect(artist.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a readable 500 (not an opaque crash) when the Various Artists entity is ambiguous", async () => {
+    // Two candidates (e.g. the legacy-imported row and the live entity both
+    // still present, mid-migration) -- resolveVariousArtists throws rather
+    // than guessing; the route must surface that message, not let it
+    // become Next.js's generic unhandled-error response.
+    artist.findMany.mockResolvedValue([
+      { id: "live", name: "Various Artists" },
+      { id: "legacy", name: "VARIOUS ARTISTS" },
+    ]);
+    const res = await POST(
+      jsonReq("POST", { ...validBody, artistIds: undefined, isVariousArtists: true }),
+    );
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/Ambiguous Various Artists entity/);
+    expect(product.create).not.toHaveBeenCalled();
   });
 });
 
@@ -455,6 +476,20 @@ describe("PATCH /api/admin/products/[id]", () => {
       ctx("p1"),
     );
     expect(res.status).toBe(400);
+    expect(product.update).not.toHaveBeenCalled();
+  });
+
+  it("returns a readable 500 (not an opaque crash) when the Various Artists entity is ambiguous", async () => {
+    artist.findMany.mockResolvedValue([
+      { id: "live", name: "Various Artists" },
+      { id: "legacy", name: "VARIOUS ARTISTS" },
+    ]);
+    const res = await PATCH(
+      jsonReq("PATCH", { ...validBody, artistIds: undefined, isVariousArtists: true }),
+      ctx("p1"),
+    );
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/Ambiguous Various Artists entity/);
     expect(product.update).not.toHaveBeenCalled();
   });
 });

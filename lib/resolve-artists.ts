@@ -60,12 +60,17 @@ export interface VariousArtistsDelegate {
 // would be nondeterministic. This throws instead of guessing, naming every
 // candidate, so the caller's save fails loudly rather than possibly
 // linking a new product to the wrong (dead) row.
+// Named so callers (the product POST/PATCH routes) can catch this specific
+// failure and return a readable message instead of an opaque framework 500
+// — see the matching comment at each route's call site.
+export class VariousArtistsAmbiguousError extends Error {}
+
 export async function resolveVariousArtists(
   delegate: VariousArtistsDelegate,
 ): Promise<{ id: string; name: string }> {
   const candidates = await findCandidates(delegate);
   if (candidates.length > 1) {
-    throw new Error(
+    throw new VariousArtistsAmbiguousError(
       `Ambiguous Various Artists entity: ${candidates.length} candidate rows ` +
         `(${candidates.map((c) => `${c.id}:"${c.name}"`).join(", ")}). Run ` +
         "scripts/uppercase-names.ts's Various Artists cleanup step before " +
