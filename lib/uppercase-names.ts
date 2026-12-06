@@ -10,8 +10,9 @@ import { VARIOUS_ARTISTS_NORMALIZED_NAME } from "@/lib/resolve-artists";
 
 // Shared chunk size for every bounded query/write in scripts/uppercase-names.ts
 // and scripts/verify-scale.ts — matches scripts/migrate-legacy-data.ts's own
-// BATCH_SIZE precedent. 2 bind params/row x 500 = 1000 params/statement, far
-// under Postgres's 32,767 hard limit.
+// BATCH_SIZE precedent. At most 3 bind params/row (the artist-rename VALUES
+// tuple: id, name, normalizedName) x 500 = 1500 params/statement, far under
+// Postgres's 32,767 hard limit.
 export const BATCH_SIZE = 500;
 
 // Splits an array into groups of at most `size` — the one chunking primitive
@@ -148,7 +149,7 @@ export function planPrimaryArtistNameResync(
   const updates: { id: string; primaryArtistName: string }[] = [];
   for (const product of products) {
     const newName = newNameByArtistId.get(product.primaryArtistId);
-    if (newName && newName !== product.primaryArtistName) {
+    if (newName !== undefined && newName !== product.primaryArtistName) {
       updates.push({ id: product.id, primaryArtistName: newName });
     }
   }

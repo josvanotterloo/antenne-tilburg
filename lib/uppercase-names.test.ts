@@ -182,6 +182,17 @@ describe("planFieldUppercase", () => {
 });
 
 describe("planPrimaryArtistNameResync", () => {
+  it("plans an update even when the new name is an empty string (falsy, but a real value)", () => {
+    // /code-review found this: `if (newName && ...)` is a truthy check, not
+    // a presence check, so a legitimate (if unrealistic in practice) empty
+    // new name would be silently skipped rather than applied.
+    const result = planPrimaryArtistNameResync(
+      [{ id: "p1", primaryArtistName: "Jeff Mills", primaryArtistId: "a1" }],
+      new Map([["a1", ""]]),
+    );
+    expect(result).toEqual([{ id: "p1", primaryArtistName: "" }]);
+  });
+
   it("plans an update when the primary artist's name changed", () => {
     const result = planPrimaryArtistNameResync(
       [{ id: "p1", primaryArtistName: "Jeff Mills", primaryArtistId: "a1" }],
