@@ -20,6 +20,7 @@ import { assertScratchDatabase } from "../lib/assert-scratch-database";
 import { normalizeReferenceName } from "../lib/reference-dedupe";
 import { forceCapitals } from "../lib/force-capitals";
 import { parseDatabaseUrl } from "../lib/database-url";
+import { sampleRandom } from "../lib/uppercase-names";
 import { runUppercaseNames } from "./uppercase-names";
 
 const ARTIST_COUNT = 40_000;
@@ -44,10 +45,12 @@ const COLLISION_PAIRS: { id: string; name: string; links: 0 | 1 }[] = [
   { id: "scale-artist-vr2", name: "Vril", links: 0 },
 ];
 
+// 1..max as a plain array, sampled via the same shared sampleRandom used by
+// scripts/uppercase-names.ts's dry-run output — one implementation for "N
+// random rows for a spot-check" (/code-review found two uncoordinated ones).
 function randomDistinct(count: number, max: number): number[] {
-  const picked = new Set<number>();
-  while (picked.size < count) picked.add(1 + Math.floor(Math.random() * max));
-  return [...picked];
+  const range = Array.from({ length: max }, (_, i) => i + 1);
+  return sampleRandom(range, count);
 }
 
 async function seed(prisma: PrismaClient): Promise<void> {

@@ -20,6 +20,23 @@ export const BATCH_SIZE = 500;
 // used for every potentially-large IN-list or VALUES list, so no query or
 // write in scripts/uppercase-names.ts can reproduce the P2035 "too many bind
 // variables" crash a single unbounded list caused at real production scale.
+// Picks `count` distinct elements at random from `items` via a partial
+// Fisher-Yates shuffle — O(n), unbiased. Not `[...items].sort(() =>
+// Math.random() - 0.5)`, the common anti-pattern that's both biased (a
+// comparator-based sort is not a fair shuffle) and O(n log n) for what's
+// usually just a handful of picks. The one shared implementation for
+// "N random rows for a spot-check", used by both scripts/uppercase-names.ts's
+// dry-run sampling and scripts/verify-scale.ts's 200-row check.
+export function sampleRandom<T>(items: readonly T[], count: number): T[] {
+  const pool = [...items];
+  const n = Math.min(count, pool.length);
+  for (let i = 0; i < n; i++) {
+    const j = i + Math.floor(Math.random() * (pool.length - i));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, n);
+}
+
 export function chunk<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < items.length; i += size) {

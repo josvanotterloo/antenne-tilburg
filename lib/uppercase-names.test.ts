@@ -3,6 +3,7 @@ import fc from "fast-check";
 
 import {
   chunk,
+  sampleRandom,
   planArtistUppercase,
   planVariousArtistsCleanup,
   planFieldUppercase,
@@ -37,6 +38,49 @@ describe("chunk", () => {
         expect(chunks.flat()).toEqual(items);
       }),
     );
+  });
+});
+
+describe("sampleRandom", () => {
+  it("returns the requested number of elements, all drawn from the input", () => {
+    const items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const result = sampleRandom(items, 4);
+    expect(result).toHaveLength(4);
+    expect(new Set(result).size).toBe(4); // distinct, no repeats
+    for (const r of result) expect(items).toContain(r);
+  });
+
+  it("returns every element, in some order, when count >= length", () => {
+    const items = ["a", "b", "c"];
+    const result = sampleRandom(items, 10);
+    expect(result).toHaveLength(3);
+    expect(new Set(result)).toEqual(new Set(items));
+  });
+
+  it("does not mutate the input array", () => {
+    const items = [1, 2, 3, 4, 5];
+    const copy = [...items];
+    sampleRandom(items, 3);
+    expect(items).toEqual(copy);
+  });
+
+  it("returns an empty array for empty input", () => {
+    expect(sampleRandom([], 5)).toEqual([]);
+  });
+
+  it("stays unbiased: every element appears with roughly equal frequency over many draws", () => {
+    const items = [0, 1, 2, 3, 4];
+    const counts = [0, 0, 0, 0, 0];
+    for (let i = 0; i < 5000; i++) {
+      for (const picked of sampleRandom(items, 2)) counts[picked]++;
+    }
+    // Each of 5 items picked ~2000 times (2 picks * 5000 draws / 5 items) --
+    // a biased `sort(() => Math.random() - 0.5)` shuffle would skew this
+    // noticeably; allow generous slack since this is a statistical check.
+    for (const count of counts) {
+      expect(count).toBeGreaterThan(1500);
+      expect(count).toBeLessThan(2500);
+    }
   });
 });
 

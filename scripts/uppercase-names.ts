@@ -54,6 +54,7 @@ import {
   planPrimaryArtistNameResync,
   validateConfirmDb,
   chunk,
+  sampleRandom,
   BATCH_SIZE,
   type ArtistRow,
 } from "../lib/uppercase-names";
@@ -140,7 +141,7 @@ function printFieldSamples(plan: { id: string; value: string }[], beforeById: Ma
     console.log(`  sample: "${beforeById.get(update.id)}" -> "${update.value}"`);
   }
   if (plan.length > SAMPLE_SIZE) {
-    const randomPicks = [...plan.slice(SAMPLE_SIZE)].sort(() => Math.random() - 0.5).slice(0, SAMPLE_SIZE);
+    const randomPicks = sampleRandom(plan.slice(SAMPLE_SIZE), SAMPLE_SIZE);
     for (const update of randomPicks) {
       console.log(`  random sample: "${beforeById.get(update.id)}" -> "${update.value}"`);
     }
