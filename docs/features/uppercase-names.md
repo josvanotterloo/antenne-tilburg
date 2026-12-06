@@ -416,11 +416,17 @@ bind params (scale-proof by construction, not just by luck).
   100% JS-computed via `forceCapitals` and bound as a `Prisma.sql`
   template parameter, never string-concatenated — this never uses
   Postgres's `UPPER()`, which doesn't reliably reproduce `forceCapitals`'s
-  Unicode case mapping (e.g. `ß→SS`). The `catalogNumber`/`contents`
-  UPDATEs also guard with `IS DISTINCT FROM`, matching the
-  `primaryArtistName` UPDATE, so a concurrent admin edit during the
-  transaction's window is never silently clobbered with a stale,
-  pre-transaction value (`/code-review` finding).
+  Unicode case mapping (e.g. `ß→SS`). Every write guards with
+  `WHERE <column> = v.old_value` — an optimistic-concurrency check against
+  the exact pre-transaction snapshot value, not `IS DISTINCT FROM
+  <new value>` (an earlier version of this doc claimed the latter was
+  already safe against a concurrent admin edit; a second `/code-review`
+  round correctly pointed out it wasn't — `IS DISTINCT FROM` only skips a
+  true no-op, since a concurrent edit's new value would *also* differ
+  from the stale target and the guard would still fire and clobber it).
+  Matching on the old value instead means a row that changed since the
+  plan was read is skipped this run, not overwritten — the next
+  (idempotent) run picks it up correctly against whatever is there now.
 - The **entire apply now runs inside one `prisma.$transaction` with an
   explicit 10-minute timeout** (`{ timeout: 600_000, maxWait: 10_000 }`) —
   every chunk above is a statement *inside* this one transaction, never a
@@ -429,13 +435,14 @@ bind params (scale-proof by construction, not just by luck).
 - `runUppercaseNames`'s Prisma client is now dependency-injected, so a new
   mocked-Prisma test (`scripts/uppercase-names.test.ts`) can assert, with a
   ≥60,000-row synthetic fixture and no real database, that no query or
-  write this script issues ever carries more than `BATCH_SIZE * 3`
-  parameters (3 columns for the artist-rename VALUES tuple, 2 for every
-  other one), and that no `product.findMany` call omits an explicit
-  `where` or nests one inside a relation select — the exact shape that
-  crashed. **This is a static shape guard, not proof of safety at scale**
-  — it runs in the normal Vitest suite on every push, but the real proof
-  is `scripts/verify-scale.ts` below.
+  write this script issues ever carries more than `BATCH_SIZE * 4`
+  parameters (4 columns for the artist-rename VALUES tuple — id, old
+  name, new name, normalizedName — 3 for every other one), and that no
+  `product.findMany` call omits an explicit `where` or nests one inside a
+  relation select — the exact shape that crashed. **This is a static
+  shape guard, not proof of safety at scale** — it runs in the normal
+  Vitest suite on every push, but the real proof is
+  `scripts/verify-scale.ts` below.
 - The module's bottom-level `main()` invocation is guarded
   (`import.meta.url === pathToFileURL(process.argv[1]).href`) so that
   importing `runUppercaseNames` for testability doesn't *also* run a real
@@ -470,27 +477,31 @@ and checks a random 200-row sample's actual post-apply values against
 independently-known expected values.
 
 **Measured, against `antenne_tilburg_scale_scratch`** (2026-12-06, local,
-after the `/code-review` round below — artist renames now batched too):
+after both `/code-review` rounds below — artist renames batched, every
+write now guards against the exact pre-transaction value and sets
+`updatedAt`, with real Postgres-reported affected-row counts):
 
 | Phase | Time | Notes |
 |---|---|---|
-| Seed | 9.25s | 40,000 artists + 50,000 products + links, via `generate_series` |
-| Dry run | 1.91s | read-only |
-| Apply | 17.85s | 363 SQL statements, well inside the 10-minute timeout |
-| Second apply (idempotency) | 0.33s | 0 statements — confirmed 0 rows changed |
-| 200-row sample check | 0.01s | 150 products + 50 artists, all matched |
+| Seed | 9.96s | 40,000 artists + 50,000 products + links, via `generate_series` |
+| Dry run | 2.06s | read-only |
+| Apply | 16.50s | 382 SQL statements, well inside the 10-minute timeout |
+| Second apply (idempotency) | 0.35s | 0 statements — confirmed 0 rows changed |
+| 200-row sample check | 0.02s | 150 products + 50 artists, all matched |
 
-363 statements breaks down as: 1 VA delete + 81 chunked artist-rename
+382 statements breaks down as: 1 VA delete + 81 chunked artist-rename
 statements (40,001 renames ÷ 500) + 100 chunked resync statements + 100
 chunked `catalogNumber` statements + 100 chunked `contents` statements
 (50,000 ÷ 500 each) — i.e. a few hundred statements regardless of row
-count, not one per row. The earlier, pre-`/code-review` run of this same
-test (unbatched artist renames: 40,001 individual statements) took 43.21s
-— batching cut apply time by more than half even at this scale, and the
-real production run (≈5 renames) will issue far fewer statements than
-either number here.
+count, not one per row. Directly confirmed (not just claimed) that
+`updatedAt` is bumped: queried `scale-artist-1` and `scale-product-1`
+after this run and both show `updatedAt` within the last few minutes.
+The pre-batching run of this same test (unbatched artist renames: 40,001
+individual statements) took 43.21s — batching cut apply time by more
+than half even at this scale, and the real production run (≈5 renames)
+will issue far fewer statements than either number here.
 
-## `/code-review` round on `fix/uppercase-names-scale`
+## First `/code-review` round on `fix/uppercase-names-scale`
 
 `/code-review master..fix/uppercase-names-scale` found 9 candidates; 6 were
 real and fixed (the entrypoint-guard bug above all others — it was
@@ -518,6 +529,71 @@ confirmed, via an actual test run, to hit the real dev database on every
   a fire-and-forget write per chunk) and consolidating them would mean
   editing a stable, unrelated, already-shipped script for a few lines of
   trivial loop duplication. Declined as out-of-scope churn.
+
+## Second `/code-review` round on `fix/uppercase-names-scale`
+
+Run again after the first round's fixes landed. Found 10 candidates; 9
+real and fixed, 1 declined:
+
+- **`IS DISTINCT FROM` doesn't protect against a genuine concurrent
+  edit, only a true no-op** — confirmed real: the write compares the
+  *current* value against the *new target*, not against what was read
+  before the transaction opened, so a concurrent admin edit (which also
+  differs from the target) still gets silently overwritten. This also
+  meant the earlier doc text above claiming this was already safe was
+  wrong. Fixed by switching every write to `WHERE <column> = v.old_value`
+  — true optimistic concurrency: unchanged since the plan was read →
+  write; changed → skip this row, the next idempotent run recomputes it
+  correctly.
+- **The artist-rename write had no guard at all**, unlike the other
+  three raw-SQL writes — inconsistent, and a correctness gap on its own.
+  Fixed as part of the same change above.
+- **None of the four raw-SQL writes set `updatedAt`** — a Prisma
+  Client-side behavior normal `.update()` calls apply automatically,
+  silently dropped by the move to raw SQL. Added `"updatedAt" = now()`
+  to all four; directly confirmed with a live query after a real run,
+  not just by reading the SQL.
+- **`RunSummary`'s counts came from the pre-transaction plan**, which
+  could diverge from what was actually written under a concurrent edit.
+  `$executeRaw`'s own affected-row-count return value is now captured
+  and summed instead (via a new shared `executeChunkedRaw` helper, which
+  also addressed a separate duplication finding across the four
+  near-identical write blocks).
+- **The `primaryArtistName` resync write moved from an artistId-keyed
+  `JOIN` against `ProductArtist` to a productId-keyed `VALUES` list**
+  (matching `catalogNumber`/`contents`) as part of the above — simpler,
+  and gives it the same old-value guard as everything else.
+- **The narrowed `scale[_-]scratch` match from the first round was
+  itself unanchored** — it matched as a substring anywhere in the name
+  (e.g. `mega-scale-scratchpad`, `upscale_scratch_env`), the same class
+  of false positive the narrowing was meant to close. Anchored on both
+  sides by a separator or the start/end of the name.
+- **The same database-URL-parsing logic was independently reimplemented
+  4 times** (`lib/assert-scratch-database.ts`, `validateConfirmDb`,
+  `runUppercaseNames`, `verify-scale.ts`'s `resolveDbName`), with
+  inconsistent error handling across copies. Consolidated the parsing
+  itself into `lib/database-url.ts`; each site keeps its own
+  error-handling contract (throw / result-type / default-placeholder).
+- **Two uncoordinated random-sampling idioms for the same problem** —
+  `printFieldSamples` used the classic biased, O(n log n)
+  `sort(() => Math.random() - 0.5)` shuffle, while `verify-scale.ts`'s
+  `randomDistinct` did correct, efficient rejection sampling right next
+  to it. Added one shared, unbiased `sampleRandom()` and had both call
+  sites use it.
+- **The `--confirm-db` mismatch/missing-flag throw path had no test**
+  (it changed from `console.error` + `process.exit` to a throw in an
+  earlier commit, for testability, but nothing exercised it). Added
+  coverage for both cases.
+- **Declined**: tightening `product.findMany`'s delegate typing from a
+  loose `Record<string, unknown>` to two exact overloads (matching the
+  two real call shapes) was attempted — it broke structural
+  compatibility with Prisma's actual generated `PrismaClient` type (its
+  `ProductFindManyArgs` doesn't structurally match a plain
+  `Record<string, never>` where clause), so the real client could no
+  longer satisfy the interface at all. Reverted to the loose form; the
+  runtime shape guard plus `scripts/verify-scale.ts` remain the actual
+  protection, same as the rest of this hand-rolled delegate already
+  relies on.
 
 ## Known future-merge cost
 
