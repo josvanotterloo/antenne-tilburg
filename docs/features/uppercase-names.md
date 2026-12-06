@@ -69,32 +69,38 @@ display included.
 ## The caret-preserving hook, and why it's not in `lib/`
 
 A controlled input that rewrites its own value on every keystroke moves the
-caret to the end by default — React re-renders with the new value, and the
-browser resets the caret unless the new selection is explicitly restored.
-`use-caret-preserving-uppercase.ts` captures the caret position before the
-rewrite and restores it after the re-render via a ref + layout effect.
+caret to the end by default — the browser resets the caret whenever a value
+assignment actually changes the string, which includes React's own
+controlled-value sync on re-render. `use-caret-preserving-uppercase.ts`
+corrects both the value and the caret **synchronously in the change
+handler itself**, not deferred to a ref + layout effect keyed on the
+value: React bails out of re-rendering entirely when the new state is
+Object.is-equal to the current state (e.g. replacing an already-uppercase
+character with its own lowercase form transforms back to the same
+string), so an effect keyed on the value would never run for that case —
+caught by `/code-review` on the first version (which wrote `el.value`
+directly but still deferred the caret restoration to the effect): the
+content came out corrected, but the caret still jumped to the end,
+because the direct value write is itself a real DOM mutation and resets
+the caret as a side effect. Doing both synchronously handles the bail-out
+case and the ordinary case identically — when React's own re-render later
+reapplies the same already-correct value, reassigning an unchanged string
+doesn't move the caret, so this doesn't fight with React's own commit.
+This also made the hook's `ref` return value dead code; removed, along
+with every caller's `ref={...}` attachment.
 
 Placed in `components/ui/`, not `lib/`: Stryker's `mutate` glob
-(`stryker.config.mjs`) is `lib/**/*.ts` only, and a DOM-ref/caret-timing
+(`stryker.config.mjs`) is `lib/**/*.ts` only, and a DOM/caret-correction
 hook is mostly unmeaningful to mutation-test — keeping it out avoids
 dragging the ≥80% mutation-score gate down with noise instead of signal.
 
-Two fixes from `/code-review`, both in the same function:
-- **Caret position** is now computed by transforming only the text before
-  the caret and measuring its length, not by clamping the pre-transform
-  index against the transformed string's length. A clamp only keeps the
-  result in range — it doesn't correct for a length-changing mapping
-  (`"ß" -> "SS"`) shifting everything after it, so it can stay in range
-  while still landing one position short. Verified with a direct
-  `fireEvent.change` reproducing a single edit that introduces a raw `"ß"`
-  immediately before the caret.
-- **DOM correction on React's Object.is bail-out**: if the transformed
-  value happens to equal the current state exactly (e.g. replacing an
-  already-uppercase character with its own lowercase form transforms back
-  to the same string), React skips re-rendering for that update entirely,
-  so the `<input value={...}>` prop is never re-applied. The handler now
-  also writes `el.value` directly, independent of whether React's own
-  re-render does the same.
+Caret position is computed by transforming only the text before the caret
+and measuring its length, not by clamping the pre-transform index against
+the transformed string's length — a clamp only keeps the result in range,
+it doesn't correct for a length-changing mapping (`"ß" -> "SS"`) shifting
+everything after it, so it can stay in range while still landing one
+position short. Verified with a direct `fireEvent.change` reproducing a
+single edit that introduces a raw `"ß"` immediately before the caret.
 
 ## Interactions checked
 
@@ -173,8 +179,41 @@ never skip — every other entity is unaffected).
 `/code-review` caught that it still wrote raw mixed-case names with no
 `forceCapitals` call, which would both violate the invariant on every
 fresh seed and create a case-variant duplicate if the uppercase script had
-already run against that database. Fixed the same way as every other
-Artist-creating call site.
+already run against that database. Fixed by matching case-insensitively
+(both the `Product` dedup check and the `Artist` find-or-create) rather
+than forcing capitals and matching exactly — a database seeded before this
+fix may still hold this sample data in mixed case, and an exact match on
+the forced form would miss it and create a duplicate. The pre-existing row
+is reused as-is, not promoted — promoting existing data stays
+`scripts/uppercase-names.ts`'s job. Verified against the e2e scratch
+database with both a fresh run and a simulated pre-fix (mixed-case) one.
+
+`migrate-legacy-data.ts`'s own VA-placeholder detection (used when linking
+products, separate from `skipName`) still compared the legacy artist's
+name exactly — `/code-review` caught that this could disagree with
+`skipName`'s normalizedName-based match for a whitespace-variant legacy
+row, dropping the affected products entirely ("no resolvable artist")
+instead of importing them as ordinary products. Both checks now match the
+same way.
+
+A no-op save on the Artist rename route (`app/api/admin/artists/[id]/
+route.ts`) was first fixed by skipping the write whenever the normalized
+identity didn't change — but `/code-review` caught that this discarded a
+*deliberate* same-identity edit too (e.g. fixing a legacy row's double
+space), silently returning 200 with the old, uncorrected name. Fixed by
+always attempting the write, and only falling back to "return the
+existing row unchanged" when that specific write fails with the
+pre-existing-near-duplicate collision — a real edit now persists; an
+incidental re-save that happens to collide still succeeds gracefully
+instead of 409ing.
+
+`resolveVariousArtists`'s ambiguity throw (above) was being thrown with no
+catch anywhere in either product route — `/code-review` caught that this
+turned into an opaque framework 500 with none of the diagnostic message
+reaching an admin or an operator's logs. Both routes now catch the named
+`VariousArtistsAmbiguousError` specifically and return its message in the
+response body, still as a 500 (it's a genuine data problem, not a client
+input error — still loud, still visible in monitoring, just not opaque).
 
 ## `scripts/uppercase-names.ts` — the existing-data migration
 
