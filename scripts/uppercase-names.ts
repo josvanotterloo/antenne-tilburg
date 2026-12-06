@@ -57,6 +57,7 @@ import {
   BATCH_SIZE,
   type ArtistRow,
 } from "../lib/uppercase-names";
+import { parseDatabaseUrl } from "../lib/database-url";
 
 const SAMPLE_SIZE = 5;
 // 10 minutes — generous headroom over scripts/verify-scale.ts's measured
@@ -170,9 +171,7 @@ export async function runUppercaseNames(
   let dbName = "(unresolvable)";
   let host = "(unresolvable)";
   try {
-    const url = new URL(databaseUrl ?? "");
-    dbName = url.pathname.replace(/^\//, "");
-    host = url.host;
+    ({ name: dbName, host } = parseDatabaseUrl(databaseUrl ?? ""));
   } catch {
     // Left as "(unresolvable)" — validateConfirmDb below gives the real
     // error message when --apply is set; a dry run just prints this as-is.

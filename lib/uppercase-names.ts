@@ -7,6 +7,7 @@
 import { forceCapitals } from "@/lib/force-capitals";
 import { normalizeReferenceName } from "@/lib/reference-dedupe";
 import { VARIOUS_ARTISTS_NORMALIZED_NAME } from "@/lib/resolve-artists";
+import { parseDatabaseUrl } from "@/lib/database-url";
 
 // Shared chunk size for every bounded query/write in scripts/uppercase-names.ts
 // and scripts/verify-scale.ts — matches scripts/migrate-legacy-data.ts's own
@@ -169,7 +170,7 @@ export function validateConfirmDb(
   if (!databaseUrl) return { ok: false, error: "DATABASE_URL must be set." };
   let dbName: string;
   try {
-    dbName = new URL(databaseUrl).pathname.replace(/^\//, "");
+    dbName = parseDatabaseUrl(databaseUrl).name;
   } catch {
     return { ok: false, error: `DATABASE_URL is not a valid URL: ${databaseUrl}` };
   }

@@ -19,6 +19,7 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import { assertScratchDatabase } from "../lib/assert-scratch-database";
 import { normalizeReferenceName } from "../lib/reference-dedupe";
 import { forceCapitals } from "../lib/force-capitals";
+import { parseDatabaseUrl } from "../lib/database-url";
 import { runUppercaseNames } from "./uppercase-names";
 
 const ARTIST_COUNT = 40_000;
@@ -47,10 +48,6 @@ function randomDistinct(count: number, max: number): number[] {
   const picked = new Set<number>();
   while (picked.size < count) picked.add(1 + Math.floor(Math.random() * max));
   return [...picked];
-}
-
-function resolveDbName(databaseUrl: string): string {
-  return new URL(databaseUrl).pathname.replace(/^\//, "");
 }
 
 async function seed(prisma: PrismaClient): Promise<void> {
@@ -193,7 +190,7 @@ async function verifySample(prisma: PrismaClient): Promise<string[]> {
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   assertScratchDatabase(databaseUrl);
-  const dbName = resolveDbName(databaseUrl!);
+  const dbName = parseDatabaseUrl(databaseUrl!).name;
   const prisma = new PrismaClient();
 
   try {
