@@ -1,9 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 
+import { NextResponse } from "next/server";
+
 import {
   resolveArtists,
   resolveVariousArtists,
+  resolveProductArtists,
   VariousArtistsAmbiguousError,
   VARIOUS_ARTISTS_NAME,
   type ArtistDelegate,
@@ -185,5 +188,79 @@ describe("resolveVariousArtists", () => {
       createError: new Error("db down"),
     });
     await expect(resolveVariousArtists(delegate)).rejects.toThrow("db down");
+  });
+});
+
+// The single call site both product routes (POST and PATCH) share, so the
+// ambiguity-to-500 mapping and its logging only exist once.
+describe("resolveProductArtists", () => {
+  function fakeCombinedDelegate(options: {
+    artists?: { id: string; name: string }[];
+    vaByNormalized?: { id: string; name: string }[];
+    vaByExact?: { id: string; name: string } | null;
+  }): ArtistDelegate & VariousArtistsDelegate {
+    return {
+      findMany: vi.fn(async (args: { where: { id?: { in: string[] }; normalizedName?: string } }) => {
+        if (args.where.id) {
+          const rows = options.artists ?? [];
+          return rows.filter((r) => args.where.id!.in.includes(r.id));
+        }
+        return options.vaByNormalized ?? [];
+      }),
+      findFirst: vi.fn(async () => options.vaByExact ?? null),
+      create: vi.fn(async () => ({ id: "va1", name: VARIOUS_ARTISTS_NAME })),
+    };
+  }
+
+  it("resolves ordinary artistIds when isVariousArtists is false", async () => {
+    const delegate = fakeCombinedDelegate({
+      artists: [{ id: "a1", name: "Jeff Mills" }],
+    });
+    const result = await resolveProductArtists(delegate, {
+      isVariousArtists: false,
+      artistIds: ["a1"],
+    });
+    expect(result).toEqual([{ id: "a1", name: "Jeff Mills" }]);
+  });
+
+  it("resolves the shared Various Artists entity when isVariousArtists is true", async () => {
+    const delegate = fakeCombinedDelegate({
+      vaByNormalized: [{ id: "va1", name: VARIOUS_ARTISTS_NAME }],
+    });
+    const result = await resolveProductArtists(delegate, {
+      isVariousArtists: true,
+      artistIds: [],
+    });
+    expect(result).toEqual([{ id: "va1", name: VARIOUS_ARTISTS_NAME }]);
+  });
+
+  it("returns a readable 500 NextResponse, not a thrown error, when the VA entity is ambiguous", async () => {
+    const delegate = fakeCombinedDelegate({
+      vaByNormalized: [
+        { id: "a", name: "Various Artists" },
+        { id: "b", name: "VARIOUS ARTISTS" },
+      ],
+    });
+    const result = await resolveProductArtists(delegate, {
+      isVariousArtists: true,
+      artistIds: [],
+    });
+    expect(result).toBeInstanceOf(NextResponse);
+    const response = result as NextResponse;
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toMatch(/Ambiguous Various Artists entity/);
+  });
+
+  it("re-throws any other error untouched", async () => {
+    const delegate: ArtistDelegate & VariousArtistsDelegate = {
+      findMany: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(),
+    };
+    await expect(
+      resolveProductArtists(delegate, { isVariousArtists: false, artistIds: ["a1"] }),
+    ).rejects.toThrow("db down");
   });
 });

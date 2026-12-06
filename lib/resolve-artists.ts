@@ -2,8 +2,12 @@
 // artist id still exists (not just the primary one — a missing non-primary
 // id used to hit an unhandled ProductArtist FK violation instead of a
 // graceful 400) and resolves artistIds[0]'s name for primaryArtistName.
+import { NextResponse } from "next/server";
+
 import { normalizeReferenceName } from "@/lib/reference-dedupe";
 import { prismaErrorCode } from "@/lib/prisma-error";
+import { getRequestId } from "@/lib/log/context";
+import { logEvent } from "@/lib/log/log";
 
 export interface ArtistDelegate {
   findMany(args: {
@@ -112,4 +116,40 @@ async function findCandidates(
   const byId = new Map(byNormalized.map((row) => [row.id, row]));
   if (byExact) byId.set(byExact.id, byExact);
   return [...byId.values()];
+}
+
+// Single call site for both product routes (POST and PATCH) — previously
+// each route duplicated this try/catch itself, the exact per-route
+// duplication lib/prisma-error.ts's own header comment describes happening
+// twice before and was built to eliminate. Returning the NextResponse
+// directly (rather than throwing or returning a discriminated union)
+// mirrors lib/prisma-error.ts's prismaErrorResponse.
+//
+// The ambiguity is a genuine data problem, not a client input error, so the
+// route-level response stays a loud 500 with the actual message (there's a
+// concrete next step — run scripts/uppercase-names.ts's cleanup — an
+// operator can act on). But returning a normally-completed NextResponse
+// from a route handler, instead of throwing, never reaches Next's
+// onRequestError (instrumentation.ts) — Sentry's auto-capture only sees
+// uncaught exceptions, not a caught-and-answered 500 (see the matching
+// comment in app/api/newsletter/route.ts). Logging the structured "error"
+// event here is what actually makes this visible, not the status code.
+export async function resolveProductArtists(
+  delegate: ArtistDelegate & VariousArtistsDelegate,
+  data: { isVariousArtists: boolean; artistIds: string[] },
+): Promise<{ id: string; name: string }[] | null | NextResponse> {
+  try {
+    return data.isVariousArtists
+      ? [await resolveVariousArtists(delegate)]
+      : await resolveArtists(delegate, data.artistIds);
+  } catch (error) {
+    if (!(error instanceof VariousArtistsAmbiguousError)) throw error;
+    logEvent({
+      event: "error",
+      requestId: getRequestId(),
+      where: "lib/resolve-artists.ts:resolveProductArtists",
+      errorKind: error.constructor.name,
+    });
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 }
