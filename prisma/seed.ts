@@ -185,21 +185,33 @@ async function main() {
   for (const product of SAMPLE_PRODUCTS) {
     // Forced to capitals (DJ DMDN requirement) — matches the Artist rows
     // created below, so the dedup check and primaryArtistName always agree
-    // with what's actually stored.
+    // with what's actually stored. Matched case-insensitively against
+    // Product, not by exact equality: a database seeded before this fix
+    // may still have this product stored with a mixed-case
+    // primaryArtistName (e.g. "Jeff Mills") — an exact match on the forced
+    // "JEFF MILLS" would miss it and create a duplicate.
     const primaryArtistName = forceCapitals(product.artists[0]);
     const existing = await prisma.product.findFirst({
-      where: { title: product.title, primaryArtistName },
+      where: {
+        title: product.title,
+        primaryArtistName: { equals: primaryArtistName, mode: "insensitive" },
+      },
     });
     if (existing) continue;
 
     const artistLinks = await Promise.all(
       product.artists.map(async (rawName, position) => {
         const name = forceCapitals(rawName);
-        const artist = await prisma.artist.upsert({
-          where: { name },
-          update: {},
-          create: { name, normalizedName: normalizeReferenceName(name) },
-        });
+        const normalizedName = normalizeReferenceName(name);
+        // Case-insensitive find-or-create, not a plain upsert on the exact
+        // literal name — same reasoning as the Product check above: a
+        // pre-existing mixed-case row (e.g. "Jeff Mills") must be reused,
+        // not duplicated as a second "JEFF MILLS" row. Reused as-is, not
+        // renamed — promoting existing data to capitals is
+        // scripts/uppercase-names.ts's job, with its own collision
+        // detection (see docs/features/uppercase-names.md).
+        const found = await prisma.artist.findFirst({ where: { normalizedName } });
+        const artist = found ?? (await prisma.artist.create({ data: { name, normalizedName } }));
         return { artistId: artist.id, position };
       }),
     );
