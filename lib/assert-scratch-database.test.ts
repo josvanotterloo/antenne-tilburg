@@ -33,6 +33,15 @@ describe("assertScratchDatabase", () => {
     ).toThrow(/Refusing to run against database/);
   });
 
+  it("rejects \"scale_scratch\"/\"scale-scratch\" appearing unanchored inside a longer, unrelated word — /code-review finding on the first narrowing fix", () => {
+    expect(() =>
+      assertScratchDatabase("postgresql://user@localhost:5432/mega-scale-scratchpad"),
+    ).toThrow(/Refusing to run against database/);
+    expect(() =>
+      assertScratchDatabase("postgresql://user@localhost:5432/upscale_scratch_env"),
+    ).toThrow(/Refusing to run against database/);
+  });
+
   it("is case-insensitive", () => {
     expect(() =>
       assertScratchDatabase("postgresql://user@localhost:5432/Antenne_E2E_Scratch"),
