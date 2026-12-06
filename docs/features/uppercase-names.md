@@ -406,17 +406,21 @@ bind params (scale-proof by construction, not just by luck).
   chunked (`BATCH_SIZE = 500`, matching `scripts/migrate-legacy-data.ts`'s
   own precedent) at every step, so it stays safe even if a future run
   renamed far more than today's handful of artists.
-- `primaryArtistName`/`catalogNumber`/`contents` writes moved to chunked,
-  set-based `UPDATE ... FROM (VALUES ...)` raw SQL via `$executeRaw` +
-  `Prisma.sql` — **the first raw-SQL write anywhere in this codebase**
-  (every existing raw SQL use was a `Prisma.sql` *read*). Chosen over
-  chunked `prisma.update()` calls because it's materially faster (one
-  statement per 500-row chunk instead of 500 round-trips) while staying
-  exactly as safe: every value is still 100% JS-computed via
-  `forceCapitals` and bound as a `Prisma.sql` template parameter, never
-  string-concatenated — this never uses Postgres's `UPPER()`, which
-  doesn't reliably reproduce `forceCapitals`'s Unicode case mapping (e.g.
-  `ß→SS`).
+- Artist renames, `primaryArtistName`, `catalogNumber`, and `contents`
+  writes all moved to chunked, set-based `UPDATE ... FROM (VALUES ...)`
+  raw SQL via `$executeRaw` + `Prisma.sql` — **the first raw-SQL write
+  anywhere in this codebase** (every existing raw SQL use was a
+  `Prisma.sql` *read*). Chosen over chunked `prisma.update()` calls
+  because it's materially faster (one statement per 500-row chunk instead
+  of 500 round-trips) while staying exactly as safe: every value is still
+  100% JS-computed via `forceCapitals` and bound as a `Prisma.sql`
+  template parameter, never string-concatenated — this never uses
+  Postgres's `UPPER()`, which doesn't reliably reproduce `forceCapitals`'s
+  Unicode case mapping (e.g. `ß→SS`). The `catalogNumber`/`contents`
+  UPDATEs also guard with `IS DISTINCT FROM`, matching the
+  `primaryArtistName` UPDATE, so a concurrent admin edit during the
+  transaction's window is never silently clobbered with a stale,
+  pre-transaction value (`/code-review` finding).
 - The **entire apply now runs inside one `prisma.$transaction` with an
   explicit 10-minute timeout** (`{ timeout: 600_000, maxWait: 10_000 }`) —
   every chunk above is a statement *inside* this one transaction, never a
@@ -425,12 +429,28 @@ bind params (scale-proof by construction, not just by luck).
 - `runUppercaseNames`'s Prisma client is now dependency-injected, so a new
   mocked-Prisma test (`scripts/uppercase-names.test.ts`) can assert, with a
   ≥60,000-row synthetic fixture and no real database, that no query or
-  write this script issues ever carries more than `BATCH_SIZE * 2`
-  parameters, and that no `product.findMany` call omits an explicit
+  write this script issues ever carries more than `BATCH_SIZE * 3`
+  parameters (3 columns for the artist-rename VALUES tuple, 2 for every
+  other one), and that no `product.findMany` call omits an explicit
   `where` or nests one inside a relation select — the exact shape that
   crashed. **This is a static shape guard, not proof of safety at scale**
   — it runs in the normal Vitest suite on every push, but the real proof
   is `scripts/verify-scale.ts` below.
+- The module's bottom-level `main()` invocation is guarded
+  (`import.meta.url === pathToFileURL(process.argv[1]).href`) so that
+  importing `runUppercaseNames` for testability doesn't *also* run a real
+  dry run against whatever `DATABASE_URL` happens to be set — `/code-review`
+  found and confirmed empirically that it was doing exactly that (against
+  the real dev database, on every `npm test`) before this guard existed.
+- `lib/assert-scratch-database.ts`'s "scale" acceptance was narrowed to
+  `scale[_-]scratch` — a bare "scale" substring is common in real names
+  (Scaleway, autoscale, a product/client literally named with "scale" in
+  it), unlike the narrower jargon "e2e"/"test" (`/code-review` finding,
+  independently raised by 3 of 7 finder agents).
+- `statementCount` is computed deterministically from chunk counts before
+  the transaction starts, not incremented inside the (possibly Prisma-retried)
+  transaction callback, so a retry can't double-count it in the returned
+  `RunSummary`.
 
 **Collision reporting** (artist-name collisions, e.g. `Jeff Mills` /
 `JEFF MILLS`) stays exactly as before — always read-only, never
@@ -449,28 +469,55 @@ pair — then runs a dry run, `--apply`, and `--apply` again (idempotency),
 and checks a random 200-row sample's actual post-apply values against
 independently-known expected values.
 
-**Measured, against `antenne_tilburg_scale_scratch`** (2026-12-06, local):
+**Measured, against `antenne_tilburg_scale_scratch`** (2026-12-06, local,
+after the `/code-review` round below — artist renames now batched too):
 
 | Phase | Time | Notes |
 |---|---|---|
-| Seed | 7.06s | 40,000 artists + 50,000 products + links, via `generate_series` |
-| Dry run | 2.35s | read-only |
-| Apply | 43.21s | 40,283 SQL statements, well inside the 10-minute timeout |
-| Second apply (idempotency) | 0.31s | 0 statements — confirmed 0 rows changed |
+| Seed | 9.25s | 40,000 artists + 50,000 products + links, via `generate_series` |
+| Dry run | 1.91s | read-only |
+| Apply | 17.85s | 363 SQL statements, well inside the 10-minute timeout |
+| Second apply (idempotency) | 0.33s | 0 statements — confirmed 0 rows changed |
 | 200-row sample check | 0.01s | 150 products + 50 artists, all matched |
 
-**Read the 43.21s apply time with one caveat**: of the 40,283 statements,
-40,001 are individual `tx.artist.update()` calls (one per renamed artist —
-artist renames are *not* chunked/batched into raw SQL, since the real
-production data has only ~5 collision-filtered renames, not tens of
-thousands). This scale test deliberately made every one of its 40,000
-generic artists need renaming to stress the *other* chunked paths
-(resync/catalogNumber/contents), which inflates this number far past any
-real-world shape — the actual production run will issue a few hundred
-statements, not 40,283. If a future dataset genuinely needed tens of
-thousands of simultaneous artist renames, batching those too (the same
-`UPDATE ... FROM (VALUES ...)` pattern used elsewhere) would be the next
-thing to revisit; not needed today.
+363 statements breaks down as: 1 VA delete + 81 chunked artist-rename
+statements (40,001 renames ÷ 500) + 100 chunked resync statements + 100
+chunked `catalogNumber` statements + 100 chunked `contents` statements
+(50,000 ÷ 500 each) — i.e. a few hundred statements regardless of row
+count, not one per row. The earlier, pre-`/code-review` run of this same
+test (unbatched artist renames: 40,001 individual statements) took 43.21s
+— batching cut apply time by more than half even at this scale, and the
+real production run (≈5 renames) will issue far fewer statements than
+either number here.
+
+## `/code-review` round on `fix/uppercase-names-scale`
+
+`/code-review master..fix/uppercase-names-scale` found 9 candidates; 6 were
+real and fixed (the entrypoint-guard bug above all others — it was
+confirmed, via an actual test run, to hit the real dev database on every
+`npm test`), 3 were declined with reasoning:
+
+- **Shape-guard test "tautology" claim** — the review flagged that
+  `assertNoNestedRelationFilter`'s own isolated unit tests never call
+  `runUppercaseNames`, so they "prove nothing about the script." Declined:
+  those tests validate the *checker* in isolation; the sibling
+  `describe("runUppercaseNames — regression shape guard...")` block feeds
+  the same checker real captured calls from the production function. The
+  two together provide genuine coverage — "test the oracle, then use the
+  oracle on real data" is a standard, not tautological, pattern. Left as-is.
+- **Hand-rolled `UppercaseNamesDelegate`/`UppercaseNamesTx` interfaces
+  could drift from Prisma's real generated types** — true, but this is
+  the same deliberate dependency-injection pattern already used throughout
+  the codebase (e.g. `lib/resolve-artists.ts`'s `ArtistDelegate`). Fixing
+  the type-drift risk for the whole pattern is a larger, separate
+  refactor, out of scope for this bug-fix branch.
+- **`lib/uppercase-names.ts`'s `chunk()` duplicates
+  `scripts/migrate-legacy-data.ts`'s `batched()` helper** — the two serve
+  different shapes (`chunk` returns the chunks themselves, for building
+  raw-SQL `VALUES` lists or chunked reads; `batched` immediately executes
+  a fire-and-forget write per chunk) and consolidating them would mean
+  editing a stable, unrelated, already-shipped script for a few lines of
+  trivial loop duplication. Declined as out-of-scope churn.
 
 ## Known future-merge cost
 
