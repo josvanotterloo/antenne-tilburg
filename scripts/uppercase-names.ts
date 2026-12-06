@@ -160,6 +160,18 @@ export interface RunSummary {
   catalogNumberUpdates: number;
   contentsUpdates: number;
   primaryArtistNameResyncs: number;
+  // Rows planned but not written because their value had already changed
+  // (by something other than this run) between the plan being read and the
+  // write attempting it — the optimistic-concurrency guard on every write
+  // skips exactly these rather than overwriting them with a stale value.
+  // Always 0 on a dry run (nothing has been attempted yet to skip).
+  // Never silently dropped: a skip is safe (the next idempotent run picks
+  // the row up correctly against whatever is there now), but it must stay
+  // visible, not vanish into "fewer rows than planned" with no explanation.
+  artistsRenamedSkipped: number;
+  primaryArtistNameResyncsSkipped: number;
+  catalogNumberUpdatesSkipped: number;
+  contentsUpdatesSkipped: number;
 }
 
 export async function runUppercaseNames(
@@ -306,6 +318,10 @@ export async function runUppercaseNames(
     catalogNumberUpdates: catalogNumberPlan.length,
     contentsUpdates: contentsPlan.length,
     primaryArtistNameResyncs: resyncPlan.length,
+    artistsRenamedSkipped: 0,
+    primaryArtistNameResyncsSkipped: 0,
+    catalogNumberUpdatesSkipped: 0,
+    contentsUpdatesSkipped: 0,
   };
 
   if (!apply) {
@@ -340,9 +356,19 @@ export async function runUppercaseNames(
   // value means: if nothing has changed since the plan was read, write the
   // new value; if something changed, skip this row entirely and let the
   // next (idempotent) run recompute it correctly against whatever is there
-  // now. `updatedAt` is also set explicitly — it's a Prisma Client-side
-  // behavior normal .update() calls apply automatically, which raw SQL
-  // does not.
+  // now.
+  //
+  // `updatedAt` is set explicitly on the Artist rename only — a Prisma
+  // Client-side behavior normal .update() calls apply automatically, which
+  // raw SQL does not, and nothing in this codebase reads Artist.updatedAt,
+  // so matching that behavior is harmless. Deliberately NOT set on any of
+  // the three Product writes below: lib/catalog.ts's isRestock() treats
+  // `updatedAt - createdAt > 60s` as "recently restocked", consumed by the
+  // public catalog API, the stock listing/detail pages' restock badge, and
+  // app/sitemap.ts's lastModified — bumping it for a pure case-
+  // normalization pass would falsely flag most of the catalog as just
+  // restocked, sitewide, with no way to clear it. Confirmed by reading
+  // every genuine reader of each field, not assumed.
   let artistsRenamed = 0;
   let primaryArtistNameResyncs = 0;
   let catalogNumberUpdates = 0;
@@ -372,7 +398,7 @@ export async function runUppercaseNames(
         );
         return Prisma.sql`
           UPDATE "Product" AS p
-          SET "primaryArtistName" = v.new_name, "updatedAt" = now()
+          SET "primaryArtistName" = v.new_name
           FROM (VALUES ${Prisma.join(values)}) AS v(id, old_name, new_name)
           WHERE p.id = v.id AND p."primaryArtistName" = v.old_name
         `;
@@ -383,7 +409,7 @@ export async function runUppercaseNames(
         );
         return Prisma.sql`
           UPDATE "Product" AS p
-          SET "catalogNumber" = v.new_value, "updatedAt" = now()
+          SET "catalogNumber" = v.new_value
           FROM (VALUES ${Prisma.join(values)}) AS v(id, old_value, new_value)
           WHERE p.id = v.id AND p."catalogNumber" = v.old_value
         `;
@@ -394,7 +420,7 @@ export async function runUppercaseNames(
         );
         return Prisma.sql`
           UPDATE "Product" AS p
-          SET "contents" = v.new_value, "updatedAt" = now()
+          SET "contents" = v.new_value
           FROM (VALUES ${Prisma.join(values)}) AS v(id, old_value, new_value)
           WHERE p.id = v.id AND p."contents" = v.old_value
         `;
@@ -403,12 +429,35 @@ export async function runUppercaseNames(
     { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS },
   );
 
+  // Any row planned but not written had its value changed by something
+  // else between the plan being read and the write attempting it — the
+  // optimistic-concurrency guard above skipped it rather than overwriting
+  // it. Always printed, even when 0, so a skip is never invisible: it's
+  // safe (picked up correctly by the next run), but must stay visible.
+  const artistsRenamedSkipped = artistPlan.toUpdate.length - artistsRenamed;
+  const primaryArtistNameResyncsSkipped = resyncPlan.length - primaryArtistNameResyncs;
+  const catalogNumberUpdatesSkipped = catalogNumberPlan.length - catalogNumberUpdates;
+  const contentsUpdatesSkipped = contentsPlan.length - contentsUpdates;
+  const totalSkipped =
+    artistsRenamedSkipped +
+    primaryArtistNameResyncsSkipped +
+    catalogNumberUpdatesSkipped +
+    contentsUpdatesSkipped;
+
   console.log(
     `Applied via ${statementCount} SQL statement(s) in one transaction: ` +
       `${vaCleanup.action === "delete" ? 1 : 0} VA row(s) deleted, ` +
-      `${artistsRenamed} artist(s) renamed, ${primaryArtistNameResyncs} primaryArtistName resync(s), ` +
-      `${catalogNumberUpdates} catalogNumber(s), ${contentsUpdates} contents field(s).`,
+      `${artistsRenamed} artist(s) renamed (${artistsRenamedSkipped} skipped), ` +
+      `${primaryArtistNameResyncs} primaryArtistName resync(s) (${primaryArtistNameResyncsSkipped} skipped), ` +
+      `${catalogNumberUpdates} catalogNumber(s) (${catalogNumberUpdatesSkipped} skipped), ` +
+      `${contentsUpdates} contents field(s) (${contentsUpdatesSkipped} skipped).`,
   );
+  if (totalSkipped > 0) {
+    console.log(
+      `${totalSkipped} row(s) changed since this run's plan was read and were skipped, not overwritten — ` +
+        "re-run this script to pick them up against their current value.",
+    );
+  }
 
   return {
     ...summary,
@@ -418,6 +467,10 @@ export async function runUppercaseNames(
     primaryArtistNameResyncs,
     catalogNumberUpdates,
     contentsUpdates,
+    artistsRenamedSkipped,
+    primaryArtistNameResyncsSkipped,
+    catalogNumberUpdatesSkipped,
+    contentsUpdatesSkipped,
   };
 }
 

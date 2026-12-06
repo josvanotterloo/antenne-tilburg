@@ -219,6 +219,10 @@ describe("runUppercaseNames — RunSummary return value", () => {
       catalogNumberUpdates: 0,
       contentsUpdates: 0,
       primaryArtistNameResyncs: 0,
+      artistsRenamedSkipped: 0,
+      primaryArtistNameResyncsSkipped: 0,
+      catalogNumberUpdatesSkipped: 0,
+      contentsUpdatesSkipped: 0,
     });
   });
 
@@ -230,8 +234,41 @@ describe("runUppercaseNames — RunSummary return value", () => {
     });
     expect(summary.wrote).toBe(true);
     expect(summary.artistsRenamed).toBe(1);
+    expect(summary.artistsRenamedSkipped).toBe(0);
     // 1 chunked artist-rename statement + 1 chunked primaryArtistName resync statement.
     expect(summary.statementCount).toBe(2);
+  });
+
+  it("surfaces a row skipped (not silently dropped) when its value changed since the plan was read", async () => {
+    // Two artists planned for rename, but the raw-SQL write's optimistic
+    // -concurrency guard (WHERE a.name = v.old_name) only actually matches
+    // one row — simulating the other having been edited by something else
+    // between the plan read and this write. Postgres would report this as
+    // 1 affected row for a chunk of 2 planned.
+    const artists: ArtistRow[] = [
+      { id: "a1", name: "jeff mills", normalizedName: "jeff mills" },
+      { id: "a2", name: "mr fingers", normalizedName: "mr fingers" },
+    ];
+    const delegate: UppercaseNamesDelegate = {
+      artist: { findMany: vi.fn(async () => artists) },
+      productArtist: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
+      product: { findMany: vi.fn(async () => []) },
+      $transaction: vi.fn((fn: (tx: UppercaseNamesTx) => Promise<unknown>) =>
+        fn({
+          artist: { delete: vi.fn() },
+          // 1 row actually affected, even though the batch planned 2.
+          $executeRaw: vi.fn(async () => 1),
+        }),
+      ) as unknown as UppercaseNamesDelegate["$transaction"],
+    };
+
+    const summary = await runUppercaseNames(delegate, "postgresql://user@localhost:5432/x_test", {
+      apply: true,
+      confirmDb: "x_test",
+    });
+
+    expect(summary.artistsRenamed).toBe(1);
+    expect(summary.artistsRenamedSkipped).toBe(1);
   });
 });
 
