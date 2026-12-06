@@ -477,29 +477,33 @@ and checks a random 200-row sample's actual post-apply values against
 independently-known expected values.
 
 **Measured, against `antenne_tilburg_scale_scratch`** (2026-12-06, local,
-after both `/code-review` rounds below — artist renames batched, every
-write now guards against the exact pre-transaction value and sets
-`updatedAt`, with real Postgres-reported affected-row counts):
+after all three rounds below — artist renames batched, every write
+guards against the exact pre-transaction value, `Artist.updatedAt` is
+bumped but `Product.updatedAt` deliberately is not, with real
+Postgres-reported affected-row and skipped-row counts):
 
 | Phase | Time | Notes |
 |---|---|---|
-| Seed | 9.96s | 40,000 artists + 50,000 products + links, via `generate_series` |
-| Dry run | 2.06s | read-only |
-| Apply | 16.50s | 382 SQL statements, well inside the 10-minute timeout |
-| Second apply (idempotency) | 0.35s | 0 statements — confirmed 0 rows changed |
+| Seed | 9.66s | 40,000 artists + 50,000 products + links, via `generate_series` |
+| Dry run | 2.61s | read-only |
+| Apply | 20.55s | 382 SQL statements, well inside the 10-minute timeout |
+| Second apply (idempotency) | 0.35s | 0 statements, 0 skipped — confirmed 0 rows changed |
 | 200-row sample check | 0.02s | 150 products + 50 artists, all matched |
 
 382 statements breaks down as: 1 VA delete + 81 chunked artist-rename
 statements (40,001 renames ÷ 500) + 100 chunked resync statements + 100
 chunked `catalogNumber` statements + 100 chunked `contents` statements
 (50,000 ÷ 500 each) — i.e. a few hundred statements regardless of row
-count, not one per row. Directly confirmed (not just claimed) that
-`updatedAt` is bumped: queried `scale-artist-1` and `scale-product-1`
-after this run and both show `updatedAt` within the last few minutes.
-The pre-batching run of this same test (unbatched artist renames: 40,001
-individual statements) took 43.21s — batching cut apply time by more
-than half even at this scale, and the real production run (≈5 renames)
-will issue far fewer statements than either number here.
+count, not one per row. Directly confirmed (not just claimed) which
+`updatedAt` columns actually move: queried `scale-artist-1` and
+`scale-product-1` after a run and compared `updatedAt - createdAt` —
+`Artist`'s gap was ~13s (bumped by the rename write, as intended);
+`Product`'s gap was exactly `00:00:00` (untouched, as intended — see the
+pre-merge review below for why). The pre-batching run of this same test
+(unbatched artist renames: 40,001 individual statements) took 43.21s —
+batching cut apply time by roughly half even at this scale, and the real
+production run (≈5 renames) will issue far fewer statements than either
+number here.
 
 ## First `/code-review` round on `fix/uppercase-names-scale`
 
@@ -551,8 +555,10 @@ real and fixed, 1 declined:
 - **None of the four raw-SQL writes set `updatedAt`** — a Prisma
   Client-side behavior normal `.update()` calls apply automatically,
   silently dropped by the move to raw SQL. Added `"updatedAt" = now()`
-  to all four; directly confirmed with a live query after a real run,
-  not just by reading the SQL.
+  to all four at the time — **later partially reverted, see the
+  pre-merge review below**: bumping `Product.updatedAt` turned out to
+  have real, harmful side effects, so only the `Artist` rename write
+  keeps it.
 - **`RunSummary`'s counts came from the pre-transaction plan**, which
   could diverge from what was actually written under a concurrent edit.
   `$executeRaw`'s own affected-row-count return value is now captured
@@ -594,6 +600,39 @@ real and fixed, 1 declined:
   runtime shape guard plus `scripts/verify-scale.ts` remain the actual
   protection, same as the rest of this hand-rolled delegate already
   relies on.
+
+## Pre-merge review (human, before the first real run against `antenne_tilburg`)
+
+Two questions, both real:
+
+- **Does anything read `Product.updatedAt`?** Yes, and bumping it would
+  have been a genuine, customer-visible bug, not a cosmetic one:
+  `lib/catalog.ts`'s `isRestock()` treats `updatedAt - createdAt > 60s`
+  as "recently restocked" — consumed by the public catalog API
+  (`app/api/catalog/route.ts`), the stock listing and detail pages'
+  restock badge (`components/stock/ProductRow.tsx`,
+  `app/(public)/stock/[id]/page.tsx`), and (for whatever a future
+  newsletter query happens to select) `lib/newsletter-arrivals.ts`.
+  `createdAt` never changes, so a mass bump would have permanently
+  flagged nearly every in-stock product as "just restocked" sitewide,
+  with no future action able to clear it. `app/sitemap.ts`'s
+  `lastModified` and the admin catalog list's "Updated X ago" display
+  would also have been wrong for all ~30,000 products in one shot.
+  **Removed `"updatedAt" = now()` from all three `Product` writes**
+  (resync, `catalogNumber`, `contents`) — kept only on the `Artist`
+  rename write, where nothing in the codebase reads `updatedAt` at all
+  (confirmed by search, not assumed), so matching normal `.update()`
+  behavior there is harmless.
+- **Are skipped rows (the optimistic-concurrency guard's "changed since
+  the plan was read" case) visible?** They weren't — a skip just showed
+  up as "fewer rows written than planned," easy to miss. `RunSummary`
+  now carries `artistsRenamedSkipped`, `primaryArtistNameResyncsSkipped`,
+  `catalogNumberUpdatesSkipped`, and `contentsUpdatesSkipped` (planned
+  count minus the real affected-row count for each), and the "Applied
+  via..." log line prints a `(N skipped)` suffix for every category,
+  every run, even when it's 0 — so a no-op second run reads as exactly
+  "0 artist(s) renamed (0 skipped), 0 primaryArtistName resync(s) (0
+  skipped), ..." rather than silently omitting the number.
 
 ## Known future-merge cost
 
