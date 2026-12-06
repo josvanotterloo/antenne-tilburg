@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/api-auth";
 import { db } from "@/lib/db";
-import { prismaErrorResponse } from "@/lib/prisma-error";
+import { prismaErrorCode, prismaErrorResponse } from "@/lib/prisma-error";
 import { VARIOUS_ARTISTS_NORMALIZED_NAME } from "@/lib/resolve-artists";
 import {
   normalizeReferenceName,
@@ -53,18 +53,12 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   const normalizedName = normalizeReferenceName(name);
   // A rename that doesn't actually change the normalized name must never be
   // blocked by another artist's legacy near-duplicate — see the matching
-  // comment in lib/reference-crud.ts's itemHandlers.PATCH.
+  // comment in lib/reference-crud.ts's itemHandlers.PATCH. This also covers
+  // a deliberate same-identity edit (e.g. fixing "JEFF  MILLS"'s double
+  // space to "JEFF MILLS") — nameUnchanged only means the *normalized*
+  // form didn't change, not that nothing should be written.
   const nameUnchanged = existing?.normalizedName === normalizedName;
-  if (nameUnchanged) {
-    // Nothing the admin actually changed — never force an opportunistic
-    // uppercase promotion on an incidental re-save. Promoting existing
-    // data is scripts/uppercase-names.ts's job, with its own collision
-    // detection; doing it here risks a spurious 409 against an unrelated
-    // pre-existing near-duplicate pair that script hasn't resolved yet
-    // (see docs/features/uppercase-names.md).
-    return NextResponse.json({ id, name: existing!.name });
-  }
-  if (await findDuplicateByNormalizedName(db.artist, name, id)) {
+  if (!nameUnchanged && (await findDuplicateByNormalizedName(db.artist, name, id))) {
     return NextResponse.json(
       { error: `"${name}" already exists` },
       { status: 409 },
@@ -83,6 +77,17 @@ export async function PATCH(req: Request, ctx: RouteContext) {
     ]);
     return NextResponse.json(updated);
   } catch (error) {
+    if (nameUnchanged && prismaErrorCode(error) === "P2002") {
+      // The admin's save didn't change the normalized identity (most
+      // likely an incidental re-save, nothing actually typed), and the
+      // forced-capitals form happens to collide with a pre-existing
+      // near-duplicate pair scripts/uppercase-names.ts's collision
+      // detector already knows about but deliberately leaves untouched
+      // (see docs/features/uppercase-names.md) — never surface this as a
+      // save failure for an edit the admin may not even have intended;
+      // the stored row is simply left as it was.
+      return NextResponse.json({ id, name: existing!.name });
+    }
     const response = prismaErrorResponse(error, {
       P2002: { status: 409, body: { error: `"${name}" already exists` } },
     });

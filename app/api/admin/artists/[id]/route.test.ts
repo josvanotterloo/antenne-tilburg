@@ -60,25 +60,49 @@ describe("PATCH /api/admin/artists/[id]", () => {
     });
   });
 
-  it("never forces an uppercase promotion on a no-op save, even if that promotion would collide with another row", async () => {
+  it("gracefully no-ops (200, unchanged) instead of 409 when an incidental re-save's promotion collides with a pre-existing near-duplicate", async () => {
     // A pre-existing near-duplicate pair scripts/uppercase-names.ts's
     // collision detector reports but deliberately leaves untouched (see
     // docs/features/uppercase-names.md) -- an admin merely opening and
-    // re-saving this row with no actual edit must never 409 for a
-    // promotion they didn't ask for. Real promotion of existing data is
-    // the uppercase script's job, with its own collision detection.
+    // re-saving this row with no actual edit must never see a save
+    // failure for a promotion they didn't ask for. Real promotion of
+    // existing data is the uppercase script's job, with its own collision
+    // detection.
     vi.mocked(db.artist.findUnique).mockResolvedValue({
       name: "Jeff Mills",
       normalizedName: "jeff mills",
     } as never);
+    vi.mocked(db.artist.update).mockRejectedValue({ code: "P2002" });
 
     const res = await PATCH(jsonRequest({ name: "Jeff Mills" }), ctx("1"));
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id: "1", name: "Jeff Mills" });
-    expect(db.artist.update).not.toHaveBeenCalled();
-    expect(db.product.updateMany).not.toHaveBeenCalled();
+    // The dedupe check is still correctly skipped (nameUnchanged) -- the
+    // 409-avoidance comes from catching the write's own P2002, not from
+    // short-circuiting before attempting it.
     expect(db.artist.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("still persists a deliberate same-identity edit (e.g. a whitespace fix) rather than discarding it as a no-op", async () => {
+    // normalizedName is unchanged ("jeff mills" either way), but the exact
+    // stored string differs -- this is a real edit, not an incidental
+    // re-save, and must actually be written when nothing else blocks it.
+    vi.mocked(db.artist.findUnique).mockResolvedValue({
+      name: "JEFF  MILLS", // double space, e.g. a legacy-imported row
+      normalizedName: "jeff mills",
+    } as never);
+    vi.mocked(db.artist.update).mockResolvedValue({ id: "1", name: "JEFF MILLS" } as never);
+    vi.mocked(db.product.updateMany).mockResolvedValue({ count: 0 } as never);
+
+    const res = await PATCH(jsonRequest({ name: "Jeff Mills" }), ctx("1"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: "1", name: "JEFF MILLS" });
+    expect(db.artist.update).toHaveBeenCalledWith({
+      where: { id: "1" },
+      data: { name: "JEFF MILLS", normalizedName: "jeff mills" },
+    });
   });
 
   it("rejects a blank name with 400 and does not write", async () => {
