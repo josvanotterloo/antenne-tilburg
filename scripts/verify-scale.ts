@@ -71,10 +71,13 @@ async function seed(prisma: PrismaClient): Promise<void> {
   });
 
   // ARTIST_COUNT generic artists, all lowercase, no two colliding — the
-  // bulk of what scripts/uppercase-names.ts needs to rename.
+  // bulk of what scripts/uppercase-names.ts needs to rename. "updatedAt" is
+  // set explicitly: @updatedAt is a Prisma Client-side behavior, not a real
+  // Postgres column default (unlike @default(now())), so a raw INSERT that
+  // bypasses the client must supply it itself.
   await prisma.$executeRaw(Prisma.sql`
-    INSERT INTO "Artist" (id, name, "normalizedName")
-    SELECT 'scale-artist-' || gs, 'artist ' || gs, 'artist ' || gs
+    INSERT INTO "Artist" (id, name, "normalizedName", "updatedAt")
+    SELECT 'scale-artist-' || gs, 'artist ' || gs, 'artist ' || gs, now()
     FROM generate_series(1, ${ARTIST_COUNT}::int) AS gs
   `);
 
@@ -85,9 +88,9 @@ async function seed(prisma: PrismaClient): Promise<void> {
     { id: "scale-artist-va-legacy", name: "VARIOUS ARTISTS" },
   ];
   await prisma.$executeRaw(
-    Prisma.sql`INSERT INTO "Artist" (id, name, "normalizedName") VALUES ${Prisma.join(
+    Prisma.sql`INSERT INTO "Artist" (id, name, "normalizedName", "updatedAt") VALUES ${Prisma.join(
       extraArtistRows.map(
-        (r) => Prisma.sql`(${r.id}::text, ${r.name}::text, ${normalizeReferenceName(r.name)}::text)`,
+        (r) => Prisma.sql`(${r.id}::text, ${r.name}::text, ${normalizeReferenceName(r.name)}::text, now())`,
       ),
     )}`,
   );
@@ -95,7 +98,7 @@ async function seed(prisma: PrismaClient): Promise<void> {
   // PRODUCT_COUNT products, each linked (position 0) to a generic artist,
   // with a lowercase catalogNumber/contents needing uppercasing.
   await prisma.$executeRaw(Prisma.sql`
-    INSERT INTO "Product" (id, title, "primaryArtistName", "catalogNumber", "contents", "labelId", "productTypeId", condition, price)
+    INSERT INTO "Product" (id, title, "primaryArtistName", "catalogNumber", "contents", "labelId", "productTypeId", condition, price, "updatedAt")
     SELECT
       'scale-product-' || gs,
       'Scale Test Product ' || gs,
@@ -105,7 +108,8 @@ async function seed(prisma: PrismaClient): Promise<void> {
       ${label.id}::text,
       ${productType.id}::text,
       'NEW'::"Condition",
-      9.99
+      9.99,
+      now()
     FROM generate_series(1, ${PRODUCT_COUNT}::int) AS gs
   `);
   await prisma.$executeRaw(Prisma.sql`
