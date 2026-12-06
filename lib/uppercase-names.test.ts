@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 
 import {
+  chunk,
   planArtistUppercase,
   planVariousArtistsCleanup,
   planFieldUppercase,
@@ -10,6 +11,34 @@ import {
 } from "@/lib/uppercase-names";
 import { normalizeReferenceName } from "@/lib/reference-dedupe";
 import { VARIOUS_ARTISTS_NAME } from "@/lib/resolve-artists";
+
+describe("chunk", () => {
+  it("splits an array into groups of the given size", () => {
+    expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+  });
+
+  it("returns one chunk when the array is smaller than the size", () => {
+    expect(chunk([1, 2], 5)).toEqual([[1, 2]]);
+  });
+
+  it("returns an empty array for empty input", () => {
+    expect(chunk([], 5)).toEqual([]);
+  });
+
+  it("handles an exact multiple of the chunk size with no trailing remainder", () => {
+    expect(chunk([1, 2, 3, 4], 2)).toEqual([[1, 2], [3, 4]]);
+  });
+
+  it("never produces a chunk larger than the requested size", () => {
+    fc.assert(
+      fc.property(fc.array(fc.anything()), fc.integer({ min: 1, max: 50 }), (items, size) => {
+        const chunks = chunk(items, size);
+        expect(chunks.every((c) => c.length <= size)).toBe(true);
+        expect(chunks.flat()).toEqual(items);
+      }),
+    );
+  });
+});
 
 describe("planArtistUppercase", () => {
   it("plans an update for a row that needs uppercasing", () => {
