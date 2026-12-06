@@ -91,6 +91,15 @@ export interface UppercaseNamesDelegate {
       _count: { artistId: true };
     }): Promise<{ artistId: string; _count: { artistId: number } }[]>;
   };
+  // Tried tightening this to two exact overloads (matching the two call
+  // shapes below) instead of a generic Record<string, unknown> — reverted:
+  // it broke structural compatibility with Prisma's own generated
+  // PrismaClient type (its ProductFindManyArgs doesn't structurally match
+  // a plain `Record<string, never>` where clause), so the real client
+  // could no longer satisfy this interface at all. The runtime shape guard
+  // in scripts/uppercase-names.test.ts (checked against real captured
+  // calls) plus scripts/verify-scale.ts remain the actual protection here,
+  // same as the rest of this hand-rolled delegate.
   product: {
     findMany(args: {
       where: Record<string, unknown>;
@@ -101,6 +110,22 @@ export interface UppercaseNamesDelegate {
     fn: (tx: UppercaseNamesTx) => Promise<T>,
     options?: { timeout?: number; maxWait?: number },
   ): Promise<T>;
+}
+
+// Runs `buildSql` once per pre-chunked batch and sums Postgres's own
+// reported affected-row count for each -- so a caller gets the real number
+// of rows actually written, not a plan computed from a pre-transaction
+// snapshot that a concurrent edit could have made stale by write time.
+async function executeChunkedRaw<T>(
+  tx: UppercaseNamesTx,
+  batches: T[][],
+  buildSql: (batch: T[]) => Prisma.Sql,
+): Promise<number> {
+  let affected = 0;
+  for (const batch of batches) {
+    affected += await tx.$executeRaw(buildSql(batch));
+  }
+  return affected;
 }
 
 export function parseArgs(argv: string[]): { apply: boolean; confirmDb: string | null } {
@@ -188,6 +213,7 @@ export async function runUppercaseNames(
     vaCleanup.action === "delete"
       ? artistRows.filter((r) => r.id !== vaCleanup.legacyRow.id)
       : artistRows;
+  const oldNameByArtistId = new Map(liveArtistRows.map((r) => [r.id, r.name]));
 
   // --- Step 2: generic artist uppercase ---
   const artistPlan = planArtistUppercase(liveArtistRows);
@@ -205,8 +231,7 @@ export async function runUppercaseNames(
     console.error(`  COLLISION, skipped: ${rowsDescription} would all become "${collision.targetName}".`);
   }
   for (const update of artistPlan.toUpdate.slice(0, SAMPLE_SIZE)) {
-    const before = liveArtistRows.find((r) => r.id === update.id)!.name;
-    console.log(`  sample: "${before}" -> "${update.name}"`);
+    console.log(`  sample: "${oldNameByArtistId.get(update.id)}" -> "${update.name}"`);
   }
 
   // --- Step 3: Product.catalogNumber / Product.contents ---
@@ -261,6 +286,7 @@ export async function runUppercaseNames(
       })) as { id: string; primaryArtistName: string }[]),
     );
   }
+  const oldPrimaryArtistNameById = new Map(productsForResync.map((p) => [p.id, p.primaryArtistName]));
   const resyncPlan = planPrimaryArtistNameResync(
     productsForResync.map((p) => ({
       id: p.id,
@@ -293,7 +319,7 @@ export async function runUppercaseNames(
   // deterministic count of the work planned, never a mutable counter
   // incremented inside the (possibly-retried) callback itself.
   const artistRenameChunks = chunk(artistPlan.toUpdate, BATCH_SIZE);
-  const resyncChunks = chunk(renamedArtistIds, BATCH_SIZE);
+  const resyncChunks = chunk(resyncPlan, BATCH_SIZE);
   const catalogNumberChunks = chunk(catalogNumberPlan, BATCH_SIZE);
   const contentsChunks = chunk(contentsPlan, BATCH_SIZE);
   const statementCount =
@@ -303,50 +329,76 @@ export async function runUppercaseNames(
     catalogNumberChunks.length +
     contentsChunks.length;
 
+  // Every write below guards with `WHERE <column> = v.old_value` (an
+  // optimistic-concurrency check against the exact pre-transaction snapshot
+  // value), not `IS DISTINCT FROM <new value>` — the latter only skips a
+  // true no-op; it does nothing to stop an admin's own concurrent edit
+  // (landing between the read above and this write, inside the up-to-
+  // 10-minute transaction) from being silently overwritten with this run's
+  // stale planned value, since the admin's new value would also differ
+  // from the target and the guard would still fire. Matching on the old
+  // value means: if nothing has changed since the plan was read, write the
+  // new value; if something changed, skip this row entirely and let the
+  // next (idempotent) run recompute it correctly against whatever is there
+  // now. `updatedAt` is also set explicitly — it's a Prisma Client-side
+  // behavior normal .update() calls apply automatically, which raw SQL
+  // does not.
+  let artistsRenamed = 0;
+  let primaryArtistNameResyncs = 0;
+  let catalogNumberUpdates = 0;
+  let contentsUpdates = 0;
+
   await prisma.$transaction(
     async (tx) => {
       if (vaCleanup.action === "delete") {
         await tx.artist.delete({ where: { id: vaCleanup.legacyRow.id } });
       }
-      for (const batch of artistRenameChunks) {
+      artistsRenamed = await executeChunkedRaw(tx, artistRenameChunks, (batch) => {
         const values = batch.map(
-          (u) => Prisma.sql`(${u.id}::text, ${u.name}::text, ${u.normalizedName}::text)`,
+          (u) =>
+            Prisma.sql`(${u.id}::text, ${oldNameByArtistId.get(u.id)!}::text, ${u.name}::text, ${u.normalizedName}::text)`,
         );
-        await tx.$executeRaw(Prisma.sql`
+        return Prisma.sql`
           UPDATE "Artist" AS a
-          SET name = v.name, "normalizedName" = v."normalizedName"
-          FROM (VALUES ${Prisma.join(values)}) AS v(id, name, "normalizedName")
-          WHERE a.id = v.id
-        `);
-      }
-      for (const idsChunk of resyncChunks) {
-        const values = idsChunk.map((id) => Prisma.sql`(${id}::text, ${newNameByArtistId.get(id)!}::text)`);
-        await tx.$executeRaw(Prisma.sql`
-          UPDATE "Product" p
-          SET "primaryArtistName" = v.name
-          FROM "ProductArtist" pa
-          JOIN (VALUES ${Prisma.join(values)}) AS v(id, name) ON v.id = pa."artistId"
-          WHERE pa."productId" = p.id AND pa.position = 0 AND p."primaryArtistName" IS DISTINCT FROM v.name
-        `);
-      }
-      for (const batch of catalogNumberChunks) {
-        const values = batch.map((u) => Prisma.sql`(${u.id}::text, ${u.value}::text)`);
-        await tx.$executeRaw(Prisma.sql`
+          SET name = v.new_name, "normalizedName" = v."normalizedName", "updatedAt" = now()
+          FROM (VALUES ${Prisma.join(values)}) AS v(id, old_name, new_name, "normalizedName")
+          WHERE a.id = v.id AND a.name = v.old_name
+        `;
+      });
+      primaryArtistNameResyncs = await executeChunkedRaw(tx, resyncChunks, (batch) => {
+        const values = batch.map(
+          (u) =>
+            Prisma.sql`(${u.id}::text, ${oldPrimaryArtistNameById.get(u.id)!}::text, ${u.primaryArtistName}::text)`,
+        );
+        return Prisma.sql`
           UPDATE "Product" AS p
-          SET "catalogNumber" = v.value
-          FROM (VALUES ${Prisma.join(values)}) AS v(id, value)
-          WHERE p.id = v.id AND p."catalogNumber" IS DISTINCT FROM v.value
-        `);
-      }
-      for (const batch of contentsChunks) {
-        const values = batch.map((u) => Prisma.sql`(${u.id}::text, ${u.value}::text)`);
-        await tx.$executeRaw(Prisma.sql`
+          SET "primaryArtistName" = v.new_name, "updatedAt" = now()
+          FROM (VALUES ${Prisma.join(values)}) AS v(id, old_name, new_name)
+          WHERE p.id = v.id AND p."primaryArtistName" = v.old_name
+        `;
+      });
+      catalogNumberUpdates = await executeChunkedRaw(tx, catalogNumberChunks, (batch) => {
+        const values = batch.map(
+          (u) => Prisma.sql`(${u.id}::text, ${catalogNumberById.get(u.id)!}::text, ${u.value}::text)`,
+        );
+        return Prisma.sql`
           UPDATE "Product" AS p
-          SET "contents" = v.value
-          FROM (VALUES ${Prisma.join(values)}) AS v(id, value)
-          WHERE p.id = v.id AND p."contents" IS DISTINCT FROM v.value
-        `);
-      }
+          SET "catalogNumber" = v.new_value, "updatedAt" = now()
+          FROM (VALUES ${Prisma.join(values)}) AS v(id, old_value, new_value)
+          WHERE p.id = v.id AND p."catalogNumber" = v.old_value
+        `;
+      });
+      contentsUpdates = await executeChunkedRaw(tx, contentsChunks, (batch) => {
+        const values = batch.map(
+          (u) => Prisma.sql`(${u.id}::text, ${contentsById.get(u.id)!}::text, ${u.value}::text)`,
+        );
+        return Prisma.sql`
+          UPDATE "Product" AS p
+          SET "contents" = v.new_value, "updatedAt" = now()
+          FROM (VALUES ${Prisma.join(values)}) AS v(id, old_value, new_value)
+          WHERE p.id = v.id AND p."contents" = v.old_value
+        `;
+      });
     },
     { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS },
   );
@@ -354,11 +406,19 @@ export async function runUppercaseNames(
   console.log(
     `Applied via ${statementCount} SQL statement(s) in one transaction: ` +
       `${vaCleanup.action === "delete" ? 1 : 0} VA row(s) deleted, ` +
-      `${artistPlan.toUpdate.length} artist(s) renamed, ${resyncPlan.length} primaryArtistName resync(s), ` +
-      `${catalogNumberPlan.length} catalogNumber(s), ${contentsPlan.length} contents field(s).`,
+      `${artistsRenamed} artist(s) renamed, ${primaryArtistNameResyncs} primaryArtistName resync(s), ` +
+      `${catalogNumberUpdates} catalogNumber(s), ${contentsUpdates} contents field(s).`,
   );
 
-  return { ...summary, wrote: true, statementCount };
+  return {
+    ...summary,
+    wrote: true,
+    statementCount,
+    artistsRenamed,
+    primaryArtistNameResyncs,
+    catalogNumberUpdates,
+    contentsUpdates,
+  };
 }
 
 // Guarded: scripts/uppercase-names.test.ts and scripts/verify-scale.ts both

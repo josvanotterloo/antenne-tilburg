@@ -103,7 +103,11 @@ function createFakeDelegate(artistCount: number, productCount: number) {
   });
 
   const txArtistDelete = vi.fn(async () => undefined);
-  const txExecuteRaw = vi.fn(async (query: Prisma.Sql) => query.values.length);
+  // Returns 1 (a stand-in "affected row" count) regardless of batch size —
+  // tests that care about the real per-row param shape inspect the call
+  // ARGUMENT (call[0], what was passed to $executeRaw), not this return
+  // value, which only needs to be a plausible number for RunSummary math.
+  const txExecuteRaw = vi.fn(async (query: Prisma.Sql) => (query.values.length > 0 ? 1 : 0));
   const tx: UppercaseNamesTx = {
     artist: { delete: txArtistDelete },
     $executeRaw: txExecuteRaw,
@@ -156,9 +160,10 @@ describe("runUppercaseNames — regression shape guard against the P2035 bug cla
     expect(txExecuteRaw.mock.calls.length).toBeGreaterThan(1); // chunked into several statements
     for (const call of txExecuteRaw.mock.calls) {
       const sql = call[0] as Prisma.Sql;
-      // Artist-rename VALUES tuples carry 3 columns (id, name, normalizedName);
-      // every other raw-SQL call carries 2 — BATCH_SIZE*3 is the true worst case.
-      expect(sql.values.length).toBeLessThanOrEqual(BATCH_SIZE * 3);
+      // Artist-rename VALUES tuples carry 4 columns (id, old_name, new_name,
+      // normalizedName); every other raw-SQL call carries 3 (id, old_value,
+      // new_value) — BATCH_SIZE*4 is the true worst case.
+      expect(sql.values.length).toBeLessThanOrEqual(BATCH_SIZE * 4);
     }
   });
 
