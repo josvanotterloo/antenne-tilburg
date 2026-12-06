@@ -213,7 +213,55 @@ turned into an opaque framework 500 with none of the diagnostic message
 reaching an admin or an operator's logs. Both routes now catch the named
 `VariousArtistsAmbiguousError` specifically and return its message in the
 response body, still as a 500 (it's a genuine data problem, not a client
-input error — still loud, still visible in monitoring, just not opaque).
+input error — still loud, not opaque).
+
+### Third `/code-review` round
+
+The no-op guard above (`nameUnchanged`, normalizedName-based) turned out to
+be the wrong signal for one more thing: whether to swallow a P2002 on the
+write and report success anyway. `/code-review` caught that a genuine edit
+sharing the existing row's normalized identity (the exact double-space fix
+example above) would still hit that swallow branch if it happened to
+collide with a *different* existing row — silently discarding the admin's
+edit and returning 200 with the old, uncorrected name, indistinguishable
+from a real success. Fixed by checking a different, narrower condition for
+the swallow specifically: `forceCapitals(existing.name) === name` — true
+only when the save is a pure capitals-promotion of what's already stored
+(nothing the admin actually typed differs). A genuine edit now always
+surfaces its own collision as a 409.
+
+Both product routes' per-route try/catch around `VariousArtistsAmbiguousError`
+duplicated the same three lines — `/code-review` flagged this as the exact
+per-route duplication `lib/prisma-error.ts`'s own header comment describes
+happening twice before. Consolidated into one `resolveProductArtists`
+helper in `lib/resolve-artists.ts`, used by both routes, returning a
+`NextResponse` directly on the ambiguous case (mirroring
+`prismaErrorResponse`'s existing pattern of a lib/ function returning a
+response). While consolidating, `/code-review` also caught that the
+"still loud, still visible in monitoring" claim in the prior round's
+comment was wrong: a route handler returning a normally-completed
+`NextResponse` — even with a 500 status — never reaches Next's
+`onRequestError` (`instrumentation.ts`, wired to `Sentry.captureRequestError`),
+which only auto-captures genuinely uncaught exceptions (the same gap
+`app/api/newsletter/route.ts` already documents for its own caught-and-
+answered failure path). `resolveProductArtists` now logs a structured
+`{event:"error", where, errorKind}` via `lib/log/log.ts`'s `logEvent`
+before returning the response, so the ambiguity is actually visible
+somewhere durable, not just in the response body a client happened to read.
+
+Two findings from this round were considered and declined:
+
+- `prisma/seed.ts`'s artist find-or-create (find by `normalizedName`, else
+  create) has no P2002 retry for a concurrent create, unlike
+  `resolveVariousArtists`'s own retry. Left as-is with a comment explaining
+  why: the seeding loop runs sequentially over a fixed sample list with no
+  two entries sharing an artist name today, and the script only ever runs
+  against a dev/scratch database, never concurrently.
+- The test-contract process point — flipping an existing test's core
+  assertion as part of the no-op-guard redesign should have been flagged to
+  the user *before* the edit, not just documented afterward — is real but
+  can't be undone retroactively. Logged as its own lesson (see
+  `tasks/lessons.md`, 2026-12-06b) rather than reworked here.
 
 ## `scripts/uppercase-names.ts` — the existing-data migration
 
