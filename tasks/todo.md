@@ -341,8 +341,8 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1426 tests as of
-`feature/force-capitals` (+45 net over the 1381-test
+Done — Vitest runner + `run-tests` skill in place; 1441 tests as of
+`feature/force-capitals` (merged to `master`) (+60 net over the 1381-test
 `feature/e2e-add-product-smoke` baseline: `lib/force-capitals.test.ts`,
 `lib/uppercase-names.test.ts`, `components/ui/
 use-caret-preserving-uppercase.test.tsx`, plus new/updated cases across
@@ -351,8 +351,12 @@ use-caret-preserving-uppercase.test.tsx`, plus new/updated cases across
 `lib/resolve-artists.test.ts`, `app/api/admin/products/products.test.ts`,
 `components/admin/ProductForm.test.tsx`, `components/ui/
 MultiCombobox.test.tsx`, `components/admin/ReferenceSection.test.tsx`, and
-a new scenario in `features/admin-product.feature`. See
-`docs/features/uppercase-names.md`), 2026-12-05. 1381 tests as of
+a new scenario in `features/admin-product.feature` — 1426 after the first
+`/code-review` round; two further rounds added 15 more, covering the
+no-op-vs-same-identity rename-guard distinction and the consolidated
+`resolveProductArtists` ambiguity handling. Stryker mutation score ~81.19%
+(≥80% gate; 82.50% on covered-code-only denominator). See
+`docs/features/uppercase-names.md`), 2026-12-06. 1381 tests as of
 `feature/e2e-add-product-smoke` (+6 net over the 1375-test
 `feature/remember-supplier` baseline: `lib/assert-scratch-database.ts`'s
 own 6-case test file. The Combobox debounce fix and the new Playwright
