@@ -1,31 +1,30 @@
-import { useLayoutEffect, useRef, type ChangeEvent, type RefObject } from "react";
+import type { ChangeEvent } from "react";
 
 import { forceCapitals } from "@/lib/force-capitals";
 
 // A controlled input that rewrites its own value (forceCapitals on every
-// keystroke) moves the caret to the end of the string by default — React
-// re-renders with the new value, and the browser resets the caret when a
-// value changes without an explicit selection. This hook captures the
-// caret position before the rewrite and restores it after the re-render.
+// keystroke) moves the caret to the end of the string by default — the
+// browser resets the caret whenever a value assignment actually changes
+// the string, which includes React's own controlled-value sync on re-render.
+// Both the value and the caret are corrected synchronously, in the handler
+// itself, not deferred to an effect after React's re-render: React bails
+// out of re-rendering entirely when the new state is Object.is-equal to
+// the current state (e.g. replacing an already-uppercase character with
+// its own lowercase form transforms back to the same string) — so an
+// effect keyed on the value would never run for that case, even though the
+// DOM's raw string (and therefore its caret) still needs correcting. Doing
+// both synchronously here handles that case and the ordinary case
+// identically: when React's own re-render later reapplies the same
+// already-correct value, reassigning an unchanged string doesn't move the
+// caret, so this doesn't fight with React's own commit.
 //
-// Not in lib/: a DOM-ref/caret-restoration hook is mostly unmeaningful to
-// mutation-test (Stryker would mostly produce equivalent mutants on ref
-// timing), so this stays out of Stryker's lib/**/*.ts glob rather than
-// dragging the mutation-score gate down with noise.
+// Not in lib/: a DOM-ref/caret-correction hook is mostly unmeaningful to
+// mutation-test (Stryker would mostly produce equivalent mutants on
+// ref/DOM-timing details), so this stays out of Stryker's lib/**/*.ts glob
+// rather than dragging the mutation-score gate down with noise.
 export function useCaretPreservingUppercase<T extends HTMLInputElement | HTMLTextAreaElement>(
-  value: string,
   onChange: (next: string) => void,
-): { ref: RefObject<T | null>; onChange: (event: ChangeEvent<T>) => void } {
-  const ref = useRef<T>(null);
-  const pendingCaret = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    if (pendingCaret.current !== null && ref.current) {
-      ref.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
-      pendingCaret.current = null;
-    }
-  }, [value]);
-
+): { onChange: (event: ChangeEvent<T>) => void } {
   function handleChange(event: ChangeEvent<T>) {
     const el = event.target;
     const rawValue = el.value;
@@ -37,16 +36,11 @@ export function useCaretPreservingUppercase<T extends HTMLInputElement | HTMLTex
     // doesn't correct for a length-changing mapping ("ß" -> "SS") shifting
     // everything after it: clamping alone can stay in range while still
     // landing one position short.
-    pendingCaret.current = forceCapitals(rawValue.slice(0, rawCaret)).length;
-    // React bails out of re-rendering when the new state is Object.is-equal
-    // to the current state (e.g. replacing an already-uppercase character
-    // with its own lowercase form transforms back to the same string) — so
-    // the <input value={...}> prop is never re-applied for this update.
-    // Writing the DOM directly keeps it correct independently of whether
-    // React's own re-render does the same.
+    const caret = forceCapitals(rawValue.slice(0, rawCaret)).length;
     el.value = transformed;
+    el.setSelectionRange(caret, caret);
     onChange(transformed);
   }
 
-  return { ref, onChange: handleChange };
+  return { onChange: handleChange };
 }

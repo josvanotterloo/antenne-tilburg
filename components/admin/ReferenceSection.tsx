@@ -70,10 +70,10 @@ export function ReferenceSection({
   const [editName, setEditName] = useState("");
   // Hooks run unconditionally (React's rules); only used when uppercaseName
   // is set — see the prop's own comment.
-  const { ref: newNameRef, onChange: handleNewNameChange } =
-    useCaretPreservingUppercase<HTMLInputElement>(newName, setNewName);
-  const { ref: editNameRef, onChange: handleEditNameChange } =
-    useCaretPreservingUppercase<HTMLInputElement>(editName, setEditName);
+  const { onChange: handleNewNameChange } =
+    useCaretPreservingUppercase<HTMLInputElement>(setNewName);
+  const { onChange: handleEditNameChange } =
+    useCaretPreservingUppercase<HTMLInputElement>(setEditName);
   const [newSupplier, setNewSupplier] = useState<ComboboxOption | null>(null);
   const [editSupplier, setEditSupplier] = useState<ComboboxOption | null>(null);
 
@@ -271,7 +271,6 @@ export function ReferenceSection({
 
         <form onSubmit={handleAdd} className="flex gap-2">
           <input
-            ref={uppercaseName ? newNameRef : undefined}
             value={newName}
             onChange={uppercaseName ? handleNewNameChange : (e) => setNewName(e.target.value)}
             placeholder={addPlaceholder}
@@ -339,7 +338,6 @@ export function ReferenceSection({
                 {editingId === item.id ? (
                   <>
                     <input
-                      ref={uppercaseName ? editNameRef : undefined}
                       value={editName}
                       onChange={
                         uppercaseName ? handleEditNameChange : (e) => setEditName(e.target.value)

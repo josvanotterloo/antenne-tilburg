@@ -100,8 +100,8 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   );
   // Forced to capitals as you type (DJ DMDN requirement) — see
   // use-caret-preserving-uppercase.ts.
-  const { ref: catalogNumberRef, onChange: handleCatalogNumberChange } =
-    useCaretPreservingUppercase<HTMLInputElement>(catalogNumber, setCatalogNumber);
+  const { onChange: handleCatalogNumberChange } =
+    useCaretPreservingUppercase<HTMLInputElement>(setCatalogNumber);
   const [label, setLabel] = useState<ComboboxOption | null>(
     product?.label ?? defaults.label,
   );
@@ -126,8 +126,8 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
   const [contents, setContents] = useState(product?.contents ?? defaults.contents);
   // Forced to capitals as you type (DJ DMDN requirement) — see
   // use-caret-preserving-uppercase.ts.
-  const { ref: contentsRef, onChange: handleContentsChange } =
-    useCaretPreservingUppercase<HTMLTextAreaElement>(contents, setContents);
+  const { onChange: handleContentsChange } =
+    useCaretPreservingUppercase<HTMLTextAreaElement>(setContents);
   const [justAdded, setJustAdded] = useState<JustAdded | null>(null);
   // Shown next to the Supplier field after a dangling remembered supplier is
   // cleared (see handleSubmit). Cleared as soon as a supplier is picked or
@@ -384,7 +384,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         >
           <textarea
             id="contents"
-            ref={contentsRef}
             value={contents}
             onChange={handleContentsChange}
             placeholder="Surgeon, Regis, Author, The Envoy"
@@ -569,7 +568,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
       <Field label={t("productForm.catalogNumber", locale)} htmlFor="catalog-number">
         <input
           id="catalog-number"
-          ref={catalogNumberRef}
           value={catalogNumber}
           onChange={handleCatalogNumberChange}
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
