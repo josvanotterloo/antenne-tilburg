@@ -43,6 +43,8 @@
 // safe at real scale (50,000+ products, 40,000+ artists, a 200-row sample
 // check, and a second --apply confirming 0 further changes) by
 // scripts/verify-scale.ts.
+import { pathToFileURL } from "node:url";
+
 import { PrismaClient, Prisma } from "@prisma/client";
 
 import {
@@ -348,17 +350,27 @@ export async function runUppercaseNames(
   return { ...summary, wrote: true, statementCount };
 }
 
-const prisma = new PrismaClient();
+// Guarded: scripts/uppercase-names.test.ts and scripts/verify-scale.ts both
+// import runUppercaseNames from this module for testability — without this
+// check, that import alone would also execute main() below, running a real
+// dry run against whatever DATABASE_URL happens to be set (confirmed by
+// /code-review: it ran against the real antenne_tilburg dev database on
+// every `npm test`). Only run main() when this file is the actual CLI
+// entrypoint (`npx tsx scripts/uppercase-names.ts`), never on import.
+const isCliEntrypoint = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
+if (isCliEntrypoint) {
+  const prisma = new PrismaClient();
 
-async function main() {
-  await runUppercaseNames(prisma, process.env.DATABASE_URL, parseArgs(process.argv.slice(2)));
+  async function main() {
+    await runUppercaseNames(prisma, process.env.DATABASE_URL, parseArgs(process.argv.slice(2)));
+  }
+
+  main()
+    .catch((error) => {
+      console.error(error);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
 }
-
-main()
-  .catch((error) => {
-    console.error(error);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
