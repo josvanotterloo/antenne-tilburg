@@ -90,11 +90,20 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
   await quickAdd(page, "artists", artistName, "/api/admin/artists", "enter");
   // Enter-to-create (same path as clicking "+ Add") still runs through
   // MultiCombobox's forceCapitals for Artists — the chip shows the name
-  // in capitals, not as typed. Asserted on the chip's own visible text,
-  // not the remove button's aria-label, which is locale-translated
-  // ("Verwijder ..." in Dutch) and would make this assertion depend on
-  // the admin's locale setting rather than the behavior under test.
-  await expect(page.getByText(artistName.toUpperCase())).toBeVisible();
+  // in capitals, not as typed. Asserted on the chip's own visible text
+  // (not the remove button's aria-label, which is locale-translated —
+  // "Verwijder ..." in Dutch — and would make this depend on the admin's
+  // locale rather than the behavior under test) via a case-sensitive
+  // regex: a plain-string getByText match is case-insensitive by default
+  // in Playwright, which would pass identically whether forceCapitals ran
+  // or not, since artistName itself contains no characters that differ
+  // only by case-insensitivity from a human's eye but WOULD still differ
+  // under strict case comparison. `exact: true` can't be used instead —
+  // the chip's <li> combines the name text with sibling button text, so
+  // no single element's full text equals exactly the artist name.
+  await expect(
+    page.getByText(new RegExp(artistName.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))),
+  ).toBeVisible();
 
   await page.locator("#product-title").fill(title);
 
