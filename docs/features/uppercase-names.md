@@ -606,23 +606,43 @@ real and fixed, 1 declined:
 Two questions, both real:
 
 - **Does anything read `Product.updatedAt`?** Yes, and bumping it would
-  have been a genuine, customer-visible bug, not a cosmetic one:
-  `lib/catalog.ts`'s `isRestock()` treats `updatedAt - createdAt > 60s`
-  as "recently restocked" — consumed by the public catalog API
-  (`app/api/catalog/route.ts`), the stock listing and detail pages'
-  restock badge (`components/stock/ProductRow.tsx`,
-  `app/(public)/stock/[id]/page.tsx`), and (for whatever a future
-  newsletter query happens to select) `lib/newsletter-arrivals.ts`.
-  `createdAt` never changes, so a mass bump would have permanently
-  flagged nearly every in-stock product as "just restocked" sitewide,
-  with no future action able to clear it. `app/sitemap.ts`'s
-  `lastModified` and the admin catalog list's "Updated X ago" display
-  would also have been wrong for all ~30,000 products in one shot.
-  **Removed `"updatedAt" = now()` from all three `Product` writes**
-  (resync, `catalogNumber`, `contents`) — kept only on the `Artist`
-  rename write, where nothing in the codebase reads `updatedAt` at all
-  (confirmed by search, not assumed), so matching normal `.update()`
-  behavior there is harmless.
+  have been a genuine, customer-visible bug, not a cosmetic one.
+  `lib/catalog.ts:482-492`'s `isRestock(p)` is exactly
+  `p.quantity > 0 && updatedAt - createdAt > RESTOCK_EPSILON_MS (60s)` —
+  consumed by the public catalog API (`app/api/catalog/route.ts:83`), the
+  stock listing row and detail page's restock badge
+  (`components/stock/ProductRow.tsx:114`,
+  `app/(public)/stock/[id]/page.tsx:77`), and
+  `lib/newsletter-arrivals.ts:76`'s `groupArrivalsByGenre`, which calls
+  `isRestock(row)` on every row the arrivals query returns and prints a
+  `" *"` marker after it (`arrivalsText`, line 95) in the plain-text
+  newsletter block. `getNewArrivals` itself selects by `createdAt`, not
+  `updatedAt` (line 42), so a mass bump wouldn't pull extra products into
+  a newsletter — but any row a future newsletter query *does* select
+  would carry a false restock asterisk if its `updatedAt` had been
+  bumped by this migration. Everywhere else, `createdAt` never changes,
+  so a mass bump would have permanently flagged nearly every in-stock
+  product as "just restocked" sitewide, with no future action able to
+  clear it. `app/sitemap.ts`'s `lastModified` and the admin catalog
+  list's "Updated X ago" display would also have been wrong for all
+  ~30,000 products in one shot.
+  **Decision: `Product.updatedAt` is never written by this migration —
+  a pure case-normalization pass is not a content edit, and must not be
+  observable as one.** Removed `"updatedAt" = now()` from all three
+  `Product` writes (`primaryArtistName` resync, `catalogNumber`,
+  `contents`) — **this reverses the second `/code-review` round's
+  finding 3** ("None of the four raw-SQL writes set `updatedAt`"; that
+  round's fix added it to all four). Kept only on the `Artist` rename
+  write, where nothing in the codebase reads `updatedAt` at all
+  (confirmed by grep, not assumed), so matching normal `.update()`
+  behavior there is harmless. Encoded as two regression tests, not just
+  the one-off manual `psql` check that first caught it: a mocked-Prisma
+  shape test (`scripts/uppercase-names.test.ts`) asserting every
+  `UPDATE "Artist"` statement contains `"updatedAt" = now()` and every
+  `UPDATE "Product"` statement does not, and a live-database assertion
+  in `scripts/verify-scale.ts`'s 200-row sample check comparing
+  `updatedAt`/`createdAt` directly — both independently confirmed to
+  fail against a reverted fix before being accepted.
 - **Are skipped rows (the optimistic-concurrency guard's "changed since
   the plan was read" case) visible?** They weren't — a skip just showed
   up as "fewer rows written than planned," easy to miss. `RunSummary`
