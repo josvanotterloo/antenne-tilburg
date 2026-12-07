@@ -172,6 +172,13 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       focus/blur fix — expect a manual rebase when it's eventually merged.
       `Combobox.tsx` itself was untouched this time (Artist never uses it,
       only `MultiCombobox`).
+      `feature/combobox-enter-create` (2026-12-07) changes only the `"Enter"`
+      case of `onKeyDown` in `Combobox.tsx` and `MultiCombobox.tsx`. Its hunks
+      do not overlap the focus, blur, and mousedown hunks of `feature/combobox-focus`. A
+      trial merge (`git merge-tree`) conflicts in `MultiCombobox.tsx` on the
+      import line only, from `forceCapitals` vs. `stopFocusShift`, not on the
+      Enter case. `Combobox.tsx` merges cleanly. `tasks/todo.md` also conflicts
+      on a trial merge, because both branches edit it.
 - [ ] **Supplier near-duplicate protection** (`normalizedName` +
       `findDuplicateByNormalizedName`, same shape as the 2026-10-18
       reference-entity work), then optionally enable `allowCreate` for
