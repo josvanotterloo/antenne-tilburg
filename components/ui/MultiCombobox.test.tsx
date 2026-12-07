@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { MultiCombobox } from "@/components/ui/MultiCombobox";
@@ -255,6 +255,135 @@ describe("MultiCombobox", () => {
     await user.type(input, "drax");
 
     expect(await screen.findByText('+ Add "drax"')).toBeInTheDocument();
+  });
+
+  it("Enter with a highlighted option selects it, unchanged", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup();
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await screen.findByRole("option", { name: "Jeff Mills" });
+    await user.keyboard("{ArrowDown}{Enter}");
+
+    expect(onChange).toHaveBeenCalledWith([{ id: "1", name: "Jeff Mills" }]);
+  });
+
+  it("Enter with no highlight selects the one exact match instead of creating a duplicate", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup();
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "surgeon");
+    await screen.findByRole("option", { name: "Surgeon" });
+    await user.keyboard("{Enter}");
+
+    expect(onChange).toHaveBeenCalledWith([{ id: "2", name: "Surgeon" }]);
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/admin/artists",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("Enter with no highlight and no exact match creates through the same quick-add path as clicking it, forceCapitals applied", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup({ uppercaseQuickAdd: true });
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "drax");
+    await screen.findByText('+ Add "DRAX"');
+    await user.keyboard("{Enter}");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/admin/artists",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "DRAX" }) }),
+    );
+    expect(onChange).toHaveBeenCalledWith([{ id: "9", name: "Drax" }]);
+  });
+
+  it("Enter with no highlight does nothing when the only exact match is already selected", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup({ selected: [{ id: "2", name: "Surgeon" }] });
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "surgeon");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await user.keyboard("{Enter}");
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("Enter with no highlight and more than one exact match does nothing, list stays open", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockRestore();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          { id: "1", name: "Vril" },
+          { id: "2", name: "VRIL" },
+        ]),
+        { status: 200 },
+      ),
+    );
+    const { onChange } = setup();
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "vril");
+    await screen.findByRole("option", { name: "Vril" });
+    await user.keyboard("{Enter}");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("Enter never submits the surrounding form", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <MultiCombobox label="Artists" endpoint="/api/admin/artists" selected={[]} onChange={vi.fn()} />
+      </form>,
+    );
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "Drax");
+    await screen.findByText(/add "drax"/i);
+    await user.keyboard("{Enter}");
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("ignores Enter while composing (IME)", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup();
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "Drax");
+    await screen.findByText(/add "drax"/i);
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/admin/artists",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("Enter with no highlight and an empty query is a no-op", async () => {
+    const user = userEvent.setup();
+    const { onChange } = setup();
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.keyboard("{Enter}");
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   describe("labels override", () => {

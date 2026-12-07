@@ -156,10 +156,19 @@ export function MultiCombobox({
         setHighlight((h) => Math.max(h - 1, 0));
         break;
       case "Enter":
+        if (event.nativeEvent.isComposing) return;
         event.preventDefault();
-        if (highlight < 0) return;
-        if (highlight < selectable.length) pick(selectable[highlight]);
-        else if (showQuickAdd) void quickAdd();
+        if (highlight >= 0) {
+          if (highlight < selectable.length) pick(selectable[highlight]);
+          else if (showQuickAdd) void quickAdd();
+        } else if (filter.length > 0) {
+          // Exact-match check uses `selectable` (addable only). Creation is
+          // gated on `hasExact` (any match, selected or not) so an
+          // already-selected exact match never spawns a duplicate.
+          const exact = selectable.filter((o) => o.name.toLowerCase() === filter);
+          if (!hasExact) void quickAdd();
+          else if (exact.length === 1) pick(exact[0]);
+        }
         break;
       case "Escape":
         event.preventDefault();
