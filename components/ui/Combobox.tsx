@@ -142,8 +142,19 @@ export function Combobox({
         setHighlight((h) => Math.max(h - 1, 0));
         break;
       case "Enter":
+        // Ignore Enter that confirms an IME composition.
+        if (event.nativeEvent.isComposing) return;
         event.preventDefault();
-        if (highlight < 0) return;
+        if (highlight < 0) {
+          // No highlight: act on the typed text like "+ Add" would, but never
+          // create a duplicate of an existing name.
+          if (!allowCreate || filter.length === 0) return;
+          const exact = items.filter((o) => o.name.toLowerCase() === filter);
+          if (exact.length === 1) pick(exact[0]);
+          else if (exact.length === 0) void quickAdd();
+          // More than one exact match (case-variant duplicates): do nothing.
+          return;
+        }
         if (highlight < items.length) pick(items[highlight]);
         else if (showQuickAdd) void quickAdd();
         break;

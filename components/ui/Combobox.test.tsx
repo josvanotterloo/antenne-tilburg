@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { Combobox } from "@/components/ui/Combobox";
@@ -191,6 +191,132 @@ describe("Combobox (server typeahead)", () => {
 
     await screen.findByRole("combobox");
     expect(screen.queryByText(/\+ add/i)).toBeNull();
+  });
+
+  describe("Enter key", () => {
+    it("Enter with no highlight selects the one exact match instead of creating a duplicate", async () => {
+      const user = userEvent.setup();
+      const { onChange } = setup();
+
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.type(input, "techno"); // SERVER has "Techno", exact match case-insensitively
+      await screen.findByRole("option", { name: "Techno" });
+      await user.keyboard("{Enter}");
+
+      expect(onChange).toHaveBeenCalledWith({ id: "1", name: "Techno" });
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/admin/genres",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+
+    it("Enter with no highlight and no exact match creates through the same quick-add path as clicking it", async () => {
+      const user = userEvent.setup();
+      const { onChange } = setup();
+
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.type(input, "Dub");
+      await screen.findByText(/add "dub"/i);
+      await user.keyboard("{Enter}");
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/genres",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(onChange).toHaveBeenCalledWith({ id: "9", name: "Dub" });
+    });
+
+    it("Enter with no highlight and more than one exact match does nothing, list stays open", async () => {
+      const user = userEvent.setup();
+      fetchMock.mockRestore();
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(
+          JSON.stringify([
+            { id: "1", name: "House" },
+            { id: "2", name: "HOUSE" },
+          ]),
+          { status: 200 },
+        ),
+      );
+      const { onChange } = setup();
+
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.type(input, "house");
+      // Wait for the server matches themselves, not the quick-add row.
+      await screen.findByRole("option", { name: "HOUSE" });
+      await user.keyboard("{Enter}");
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+    });
+
+    it("Enter never submits the surrounding form", async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+      const onChange = vi.fn();
+      render(
+        <form onSubmit={onSubmit}>
+          <Combobox label="Genre" endpoint="/api/admin/genres" value={null} onChange={onChange} />
+        </form>,
+      );
+
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.type(input, "Dub");
+      await screen.findByText(/add "dub"/i);
+      await user.keyboard("{Enter}");
+
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("ignores Enter while composing (IME)", async () => {
+      const user = userEvent.setup();
+      const { onChange } = setup();
+
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.type(input, "Dub");
+      await screen.findByText(/add "dub"/i);
+      fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        "/api/admin/genres",
+        expect.objectContaining({ method: "POST" }),
+      );
+    });
+
+    it("Enter with no highlight does nothing when allowCreate is false, even with unmatched typed text", async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(JSON.stringify([]), { status: 200 }),
+      );
+      render(
+        <Combobox label="Product" endpoint="/api/admin/products/search" value={null} onChange={onChange} allowCreate={false} />,
+      );
+
+      const input = screen.getByRole("combobox");
+      await user.click(input);
+      await user.type(input, "Nonexistent Record");
+      await user.keyboard("{Enter}");
+
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("Enter with no highlight and an empty query is a no-op", async () => {
+      const user = userEvent.setup();
+      const { onChange } = setup();
+
+      const input = screen.getByRole("combobox", { name: /genre/i });
+      await user.click(input);
+      await user.keyboard("{Enter}");
+
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 
   describe("labels override", () => {
