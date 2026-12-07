@@ -26,14 +26,24 @@ if (!SHOP_ADMIN_PASSWORD) {
 // (filling the next field, or Save) before this settles risks submitting
 // with that field still empty, a flaky failure only surfacing much later
 // as a missing-field validation error.
-async function quickAdd(page: Page, fieldId: string, name: string, endpoint: string) {
+async function quickAdd(
+  page: Page,
+  fieldId: string,
+  name: string,
+  endpoint: string,
+  via: "click" | "enter" = "click",
+) {
   const input = page.locator(`#${fieldId}`);
   await input.click();
   await input.fill(name);
   const created = page.waitForResponse(
     (res) => res.url().includes(endpoint) && res.request().method() === "POST",
   );
-  await page.getByRole("option").filter({ hasText: name }).click();
+  if (via === "enter") {
+    await input.press("Enter");
+  } else {
+    await page.getByRole("option").filter({ hasText: name }).click();
+  }
   await created;
 }
 
@@ -77,7 +87,14 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
   // --- Fill the required fields ---
   // Artist/Label/Genre: quick-add via the real POST endpoints rather than
   // depending on seed data (see the quickAdd helper above).
-  await quickAdd(page, "artists", artistName, "/api/admin/artists");
+  await quickAdd(page, "artists", artistName, "/api/admin/artists", "enter");
+  // Enter-to-create (same path as clicking "+ Add") still runs through
+  // MultiCombobox's forceCapitals for Artists — the chip shows the name
+  // in capitals, not as typed. Asserted on the chip's own visible text,
+  // not the remove button's aria-label, which is locale-translated
+  // ("Verwijder ..." in Dutch) and would make this assertion depend on
+  // the admin's locale setting rather than the behavior under test.
+  await expect(page.getByText(artistName.toUpperCase())).toBeVisible();
 
   await page.locator("#product-title").fill(title);
 
