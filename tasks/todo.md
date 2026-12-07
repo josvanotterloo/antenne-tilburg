@@ -179,6 +179,18 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       import line only, from `forceCapitals` vs. `stopFocusShift`, not on the
       Enter case. `Combobox.tsx` merges cleanly. `tasks/todo.md` also conflicts
       on a trial merge, because both branches edit it.
+- [ ] **Enter-to-create debounce-staleness window** (`Combobox.tsx` /
+      `MultiCombobox.tsx`, found during `feature/combobox-enter-create`'s
+      final review, 2026-12-07). Pressing Enter on an existing
+      Artist/Genre/Label name before the 200ms debounced server search for
+      the just-typed query has resolved can fire `quickAdd()` against
+      stale `items`/`hasExact` state, hitting the server's duplicate-name
+      409 instead of silently selecting the match. Same risk the existing
+      click-based "+ Add" affordance already has today — not a regression
+      — but a narrower window, since a keyboard typist can press Enter
+      faster than 200ms after their last keystroke. Candidate fix: track
+      which query the current `items` actually belong to, and only act on
+      Enter when it matches the current `query.trim()`.
 - [ ] **Supplier near-duplicate protection** (`normalizedName` +
       `findDuplicateByNormalizedName`, same shape as the 2026-10-18
       reference-entity work), then optionally enable `allowCreate` for
