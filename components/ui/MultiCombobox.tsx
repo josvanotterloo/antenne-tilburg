@@ -162,12 +162,20 @@ export function MultiCombobox({
           if (highlight < selectable.length) pick(selectable[highlight]);
           else if (showQuickAdd) void quickAdd();
         } else if (filter.length > 0) {
-          // Exact-match check uses `selectable` (addable only). Creation is
-          // gated on `hasExact` (any match, selected or not) so an
-          // already-selected exact match never spawns a duplicate.
-          const exact = selectable.filter((o) => o.name.toLowerCase() === filter);
-          if (!hasExact) void quickAdd();
-          else if (exact.length === 1) pick(exact[0]);
+          // Exact-match count is taken over all `items`, not just
+          // `selectable` — a legacy case-variant duplicate (e.g. chip
+          // "Mr. Fingers" already selected, "MR. FINGERS" still selectable
+          // from the same search) must still trip rule (d) (more than one
+          // exact match: do nothing, list stays open), not be treated as
+          // the sole selectable match and picked.
+          const matches = items.filter((o) => o.name.toLowerCase() === filter);
+          if (matches.length === 0) {
+            void quickAdd();
+          } else if (matches.length === 1 && !selectedIds.has(matches[0].id)) {
+            pick(matches[0]);
+          }
+          // matches.length > 1, or the single match is already a chip: do
+          // nothing, list stays open.
         }
         break;
       case "Escape":

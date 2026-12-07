@@ -340,6 +340,35 @@ describe("MultiCombobox", () => {
     expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
 
+  it("Enter with no highlight does nothing when the one unselected exact match is a case-variant duplicate of an already-selected chip", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockRestore();
+    const postSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          { id: "1", name: "Mr. Fingers" },
+          { id: "2", name: "MR. FINGERS" },
+        ]),
+        { status: 200 },
+      ),
+    );
+    const { onChange } = setup({
+      selected: [{ id: "1", name: "Mr. Fingers" }],
+    });
+
+    const input = screen.getByRole("combobox", { name: /artists/i });
+    await user.click(input);
+    await user.type(input, "mr. fingers");
+    await screen.findByRole("option", { name: "MR. FINGERS" });
+    await user.keyboard("{Enter}");
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(postSpy).not.toHaveBeenCalledWith(
+      "/api/admin/artists",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("Enter never submits the surrounding form", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
