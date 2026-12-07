@@ -40,16 +40,37 @@ numbering in `docs/qa/` (see `go-live-persistence-note.md`, now outdated).
 - [ ] Verify the Cloudflare → Caddy → app chain.
 
 ## Data
+- [ ] `db:seed` must have run on the fresh production database before
+      anything below — it runs via `tsx` now, not `ts-node` (see
+      `tasks/lessons.md`, 2026-12-05), so confirm that's actually what
+      ran if seeding was set up any other way.
 - [ ] Legacy migration against the production database.
-- [ ] `scripts/uppercase-names.ts --apply --confirm-db=<name>` against
-      production, right after the legacy migration — **take a database
-      backup first**. See `docs/features/uppercase-names.md` for the exact
-      steps. Re-run after any fresh legacy import (see "Fresh legacy dump +
-      a rerun at cutover" below) — a re-import brings in rows through the
-      same import path, which is already uppercase for Artist names, but a
-      re-run of this script is still the way to resync
-      `Product.primaryArtistName` and catch anything the import's own
-      dedup missed.
+- [ ] Post-import verification (never apply on the strength of this
+      checklist alone): right after the legacy import, run
+      `scripts/uppercase-names.ts` as a **read-only dry run** (no
+      `--apply`) against the production database and expect `0 to
+      update` everywhere and `0` collisions — the import path already
+      routes every name through `forceCapitals` before insert (see
+      `docs/features/legacy-migration.md`), so a clean import needs no
+      further capitalization; this step just confirms that held. **If
+      it reports anything else, read the full output and decide what to
+      do before applying anything** — the script will not guess, and
+      neither should this checklist. Only if it does report work: take
+      a fresh `pg_dump` backup first, then run
+      `scripts/uppercase-names.ts --apply --confirm-db=<production
+      database name>`, then run the dry run a **second time** and
+      confirm it now reports 0 everywhere. See
+      `docs/features/uppercase-names.md` for the exact steps and
+      `docs/sessions/2026-12-07.md` for how this played out on the dev
+      database. Re-run this whole verification after any fresh legacy
+      import (see "Fresh legacy dump + a rerun at cutover" below) — a
+      re-import brings in rows through the same import path, which is
+      already uppercase for Artist names, but a re-run is still the way
+      to resync `Product.primaryArtistName` and catch anything the
+      import's own dedup missed. **The conversion script's write path
+      is only ever exercised at all when the target database still
+      holds mixed-case data** — on a clean import, this is a
+      verification step, not a write.
 - [ ] Subscriber email encryption backfill.
 - [ ] Copy blog images into the uploads directory.
 - [ ] `customer-orders.md` stays a file for launch — revisit moving it into

@@ -96,6 +96,20 @@ real admin UIs.
       full checklist (re-run dry-run for idempotency, spot-check known
       releases, opening-balance backfill for any orphaned stock history,
       cover-image files still need a separate copy).
+- [x] Forced-capitals conversion (`scripts/uppercase-names.ts --apply`)
+      applied for real to the dev database `antenne_tilburg`, 2026-12-07
+      — restore point taken first at `~/antenne_tilburg_before_caps.sql`.
+      5 case-collision pairs (`Mr. Fingers`/`MR. FINGERS`, `Jeff Mills`/
+      `JEFF MILLS`, `Surgeon`/`SURGEON`, `BIOSPHERE`/`Biosphere`,
+      `VRIL`/`Vril`) were intentionally left unresolved — the script
+      never auto-merges a collision. A fresh legacy import will merge
+      each pair automatically (`importReferenceTable` in
+      `scripts/migrate-legacy-data.ts` dedupes by the post-
+      `forceCapitals` normalized name *before* any insert), so **no
+      manual fix is needed before the real migration above runs**. The
+      QA test fixture products (`QA Cover Removal Check`, `QA Remember
+      Supplier`) were sold to zero quantity afterward. See
+      `docs/sessions/2026-12-07.md`.
 
 ## Backlog
 
