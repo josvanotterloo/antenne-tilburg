@@ -34,7 +34,6 @@ export interface ProductFormValues {
   supplier: ComboboxOption | null;
   condition: "NEW" | "SECONDHAND";
   price: string;
-  description: string | null;
   quantity: number;
   isVariousArtists: boolean;
   contents: string | null;
@@ -77,7 +76,6 @@ function createDefaults(defaultProductType: ComboboxOption | null | undefined) {
     supplier: null as ComboboxOption | null,
     condition: "NEW" as const,
     price: "",
-    description: "",
     // Default 1 on create (spec-admin-stock-artist.md A1) — a brand-new
     // product should be visible by default; 0 is an explicit, adjustable
     // choice for "coming soon".
@@ -118,7 +116,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     product?.condition ?? defaults.condition,
   );
   const [price, setPrice] = useState(product?.price ?? defaults.price);
-  const [description, setDescription] = useState(product?.description ?? defaults.description);
   const [quantity, setQuantity] = useState(product?.quantity ?? defaults.quantity);
   const [isVariousArtists, setIsVariousArtists] = useState(
     product?.isVariousArtists ?? defaults.isVariousArtists,
@@ -162,7 +159,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
     setSupplier(readRememberedSupplier());
     setCondition(defaults.condition);
     setPrice(defaults.price);
-    setDescription(defaults.description);
     setQuantity(defaults.quantity);
     setIsVariousArtists(defaults.isVariousArtists);
     setContents(defaults.contents);
@@ -254,7 +250,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         supplierId: supplier?.id ?? null,
         condition,
         price,
-        description,
         isVariousArtists,
         contents,
         ...(product ? {} : { quantity }),
@@ -570,16 +565,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
           id="catalog-number"
           value={catalogNumber}
           onChange={handleCatalogNumberChange}
-          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
-        />
-      </Field>
-
-      <Field label={t("productForm.description", locale)} htmlFor="description" className="md:col-span-2">
-        <textarea
-          id="description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
         />
       </Field>

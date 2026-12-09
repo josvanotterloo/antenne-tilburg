@@ -84,7 +84,6 @@ export default async function EditProductPage({
             : null,
           condition: product.condition,
           price: String(product.price),
-          description: product.description,
           quantity: product.quantity,
           isVariousArtists: product.isVariousArtists,
           contents: product.contents,

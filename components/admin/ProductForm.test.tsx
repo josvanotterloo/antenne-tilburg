@@ -40,7 +40,6 @@ const PRODUCT = {
   supplier: null,
   condition: "NEW" as const,
   price: "24.99",
-  description: "Deep dub techno.",
   quantity: 4,
   isVariousArtists: false,
   contents: null,
@@ -98,11 +97,13 @@ describe("ProductForm", () => {
       screen.getByRole("spinbutton", { name: /prijs/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("textbox", { name: /beschrijving/i }),
-    ).toBeInTheDocument();
-    expect(
       screen.getByRole("button", { name: /product toevoegen/i }),
     ).toBeInTheDocument();
+  });
+
+  it("does not render a description field — removed from the admin form, DB column and existing data untouched", () => {
+    render(<ProductForm product={PRODUCT} locale="NL" />);
+    expect(screen.queryByRole("textbox", { name: /beschrijving/i })).toBeNull();
   });
 
   it("associates labels with inputs — clicking a label focuses its field", async () => {
@@ -441,6 +442,10 @@ describe("ProductForm", () => {
       condition: "NEW",
       price: "24.99",
     });
+    // Description isn't in the form — the save path must never send a key
+    // the API would otherwise normalize to null, which would blank the
+    // existing product's stored description (see lib/product-input.ts).
+    expect(body).not.toHaveProperty("description");
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/catalog"));
   });
 
