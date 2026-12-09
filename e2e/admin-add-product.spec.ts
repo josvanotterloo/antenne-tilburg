@@ -35,16 +35,34 @@ async function quickAdd(
 ) {
   const input = page.locator(`#${fieldId}`);
   await input.click();
+  // Set up before fill() triggers it — the debounced GET for this exact
+  // query, so "enter" below can wait for the real search to resolve, not
+  // just for the quick-add row's optimistic first render (see below). Only
+  // created for "enter": left dangling and never awaited for "click", an
+  // unresolved waitForResponse can still be pending when the test ends,
+  // surfacing as an unrelated "Test ended" failure at a later call site.
+  const searched =
+    via === "enter"
+      ? page.waitForResponse(
+          (res) =>
+            res.url().includes(endpoint) &&
+            res.request().method() === "GET" &&
+            res.url().includes(`q=${encodeURIComponent(name)}`),
+        )
+      : null;
   await input.fill(name);
   const created = page.waitForResponse(
     (res) => res.url().includes(endpoint) && res.request().method() === "POST",
   );
   if (via === "enter") {
-    // Wait for the debounced search to actually resolve and the quick-add
-    // option to render before pressing Enter — Enter no-ops while that
-    // search is still pending (components/ui/Combobox.tsx's searchPending
-    // guard), so pressing it right after fill() would, by timing accident,
-    // either hit the gap or silently do nothing instead of creating.
+    // The quick-add row renders as soon as `items` has no local match —
+    // true even before the debounced search for this query has actually
+    // resolved (found by running this spec for real: the row was already
+    // visible, but Enter still no-op'd against components/ui/Combobox.tsx's
+    // searchPending guard, because the real 200ms debounce hadn't settled
+    // yet). Waiting for the GET response itself, not just the row, is what
+    // actually clears that guard.
+    await searched;
     // Scoped to this field's own listbox (via aria-controls) rather than
     // matched by text: the row's wording is locale-dependent (admin.locale
     // — "+ Add ..." vs "+ ... toevoegen", see ProductForm.tsx), so a
