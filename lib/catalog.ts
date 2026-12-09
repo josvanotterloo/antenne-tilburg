@@ -159,16 +159,29 @@ export function isJustIn(
 // can live in search_vector itself). `contents` needs no EXISTS/join — it's
 // a column on Product itself — so a name typed into a Various Artists
 // product's contents (e.g. "Surgeon") matches the same way a real linked
-// artist would. Returns matching product ids to inject into the Prisma
-// where clause. Trigram GIN indexes (migrations `catalog_fuzzy_search`,
+// artist would. Catalog number is matched with a plain case-insensitive
+// ILIKE, not the `%` similarity operator — a typo-tolerant fuzzy match
+// makes no sense for a precise code the way it does for a name — and both
+// the stored value and the typed term have spaces/hyphens/dots stripped via
+// `translate()` first, so "ZR-001", "ZR 001" and "ZR001" all match each
+// other regardless of which form is stored or typed. That `translate(...)`
+// wrapper means this clause can't use the catalogNumber index were one ever
+// added; at the current catalog size this full scan is fine, but if it ever
+// shows up slow, a functional trigram index on the stripped expression
+// would fix it — not attempted here, since nothing today indicates it's
+// needed. Returns matching product ids to inject into the Prisma where
+// clause. Trigram GIN indexes (migrations `catalog_fuzzy_search`,
 // `finalize_artist_entity`, `label_search_trgm`,
-// `add_various_artists_support`, and `product_genre_many_to_many`) keep it
-// fast.
+// `add_various_artists_support`, and `product_genre_many_to_many`) keep the
+// rest fast.
 export async function searchProductIds(q: string): Promise<string[]> {
   const term = q.trim();
   if (!term) return [];
   // Escape LIKE wildcards so a user-typed % or _ is matched literally.
   const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const likeCatalogNumber = `%${term
+    .replace(/[-.\s]/g, "")
+    .replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const rows = await db.$queryRaw<{ id: string }[]>(
     Prisma.sql`
       SELECT id FROM "Product" p
@@ -177,6 +190,7 @@ export async function searchProductIds(q: string): Promise<string[]> {
          OR p.title % ${term}
          OR p.contents ILIKE ${like}
          OR p.contents % ${term}
+         OR translate(p."catalogNumber", ' -.', '') ILIKE ${likeCatalogNumber}
          OR EXISTS (
            SELECT 1 FROM "ProductArtist" pa
            JOIN "Artist" a ON a.id = pa."artistId"

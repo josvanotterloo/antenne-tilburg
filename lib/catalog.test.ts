@@ -279,6 +279,55 @@ describe("searchProductIds", () => {
     };
     expect(arg.values).toContain("%50\\%\\_off%");
   });
+
+  it("matches products by catalog number via a case-insensitive ILIKE comparison", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([{ id: "p1" }] as never);
+    const ids = await searchProductIds("BB004");
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+      text: string;
+      values: unknown[];
+    };
+    expect(arg.text).toMatch(/translate\(p\."catalogNumber"/); // separator-stripped comparison
+    expect(arg.text.toUpperCase()).toMatch(/\) ILIKE \$/);
+    expect(arg.values).toContain("%BB004%");
+    expect(ids).toEqual(["p1"]);
+  });
+
+  it("compares catalog numbers with ILIKE specifically, not a case-sensitive LIKE/exact match", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([{ id: "p1" }] as never);
+    const ids = await searchProductIds("bb004");
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as { text: string };
+    // the ILIKE must belong to the catalogNumber clause itself (tied to
+    // the same translate(...) call), not merely appear somewhere else in
+    // the query (title/contents already use ILIKE) — a lowercase typed
+    // term only works against an uppercase stored number if this
+    // specific comparison is case-insensitive.
+    expect(arg.text).toMatch(/translate\(p\."catalogNumber"[^)]*\)\s*ILIKE/);
+    expect(ids).toEqual(["p1"]);
+  });
+
+  it("is tolerant of separators: spaces, hyphens and dots are stripped from both the typed term and the stored value before comparing", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
+    await searchProductIds("ZR-001");
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+      text: string;
+      values: unknown[];
+    };
+    // "ZR-001" typed is stripped to "ZR001" before being compared against
+    // the stored catalogNumber, itself stripped the same way by
+    // translate() in the SQL — so "ZR-001", "ZR 001" and "ZR001" all
+    // match each other regardless of which form is stored or typed.
+    expect(arg.text).toMatch(/translate\(p\."catalogNumber"[^)]*\)\s*ILIKE/);
+    expect(arg.values).toContain("%ZR001%");
+  });
+
+  it("keeps the catalog number clause OR'd alongside the existing clauses, so a query that could match either an artist or a catalog number still works", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([{ id: "p1" }] as never);
+    await searchProductIds("Surgeon");
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as { text: string };
+    expect(arg.text).toContain("ProductArtist"); // artist match still present
+    expect(arg.text).toMatch(/translate\(p\."catalogNumber"/); // catalog number match still present
+  });
 });
 
 describe("getCatalogPage", () => {
