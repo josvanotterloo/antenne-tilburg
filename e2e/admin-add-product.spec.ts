@@ -114,8 +114,49 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
   // /admin redirects straight to Add Product — see app/admin/page.tsx.
   await page.waitForURL("**/admin/catalog/new");
 
-  // --- Fill the required fields ---
-  // Artist/Label/Genre: quick-add via the real POST endpoints rather than
+  // --- Fill the required fields, in the form's own order (Leverancier,
+  // Label, Catalogusnummer, Artiesten, Titel, Formaat, Genres, Conditie,
+  // Prijs, Aantal) — cosmetic (Playwright fills by id regardless of DOM
+  // order), kept faithful to the real tab order on purpose. ---
+
+  // Supplier: search for the fixture by name and wait on the real
+  // debounced network response for *that exact query*, never on keystroke
+  // timing or just any suppliers request — Combobox also fires its own
+  // unfiltered (empty-query) search on focus, which would otherwise race
+  // this one and resolve first, exactly the kind of flakiness this is
+  // meant to avoid.
+  const supplierInput = page.locator("#supplier");
+  await supplierInput.click();
+  const supplierSearch = page.waitForResponse((res) => {
+    if (!res.url().includes("/api/admin/suppliers") || res.request().method() !== "GET") {
+      return false;
+    }
+    return new URL(res.url()).searchParams.get("q") === supplierName;
+  });
+  await supplierInput.fill(supplierName);
+  await supplierSearch;
+  await page.getByRole("option").filter({ hasText: supplierName }).click();
+  await expect(supplierInput).toHaveValue(supplierName);
+
+  await quickAdd(page, "label", labelName, "/api/admin/labels");
+
+  // --- Catalogue number: typed lowercase, forced to capitals as you type,
+  // caret stays where a mid-string insertion landed, not jumping to the
+  // end (DJ DMDN requirement — see
+  // components/ui/use-caret-preserving-uppercase.ts). A real-browser check,
+  // not just the jsdom-based ProductForm.test.tsx coverage, since caret
+  // restoration is exactly the kind of behavior jsdom can get subtly wrong. ---
+  const catalogNumberInput = page.locator("#catalog-number");
+  await catalogNumberInput.pressSequentially("zr001");
+  await catalogNumberInput.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 2));
+  await catalogNumberInput.pressSequentially("-");
+  await expect(catalogNumberInput).toHaveValue("ZR-001");
+  const catalogNumberCaret = await catalogNumberInput.evaluate(
+    (el) => (el as HTMLInputElement).selectionStart,
+  );
+  expect(catalogNumberCaret).toBe(3);
+
+  // Artist/Genre: quick-add via the real POST endpoints rather than
   // depending on seed data (see the quickAdd helper above).
   await quickAdd(page, "artists", artistName, "/api/admin/artists", "enter");
   // Enter-to-create (same path as clicking "+ Add") still runs through
@@ -137,49 +178,13 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
 
   await page.locator("#product-title").fill(title);
 
-  // --- Catalogue number: typed lowercase, forced to capitals as you type,
-  // caret stays where a mid-string insertion landed, not jumping to the
-  // end (DJ DMDN requirement — see
-  // components/ui/use-caret-preserving-uppercase.ts). A real-browser check,
-  // not just the jsdom-based ProductForm.test.tsx coverage, since caret
-  // restoration is exactly the kind of behavior jsdom can get subtly wrong. ---
-  const catalogNumberInput = page.locator("#catalog-number");
-  await catalogNumberInput.pressSequentially("zr001");
-  await catalogNumberInput.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 2));
-  await catalogNumberInput.pressSequentially("-");
-  await expect(catalogNumberInput).toHaveValue("ZR-001");
-  const catalogNumberCaret = await catalogNumberInput.evaluate(
-    (el) => (el as HTMLInputElement).selectionStart,
-  );
-  expect(catalogNumberCaret).toBe(3);
-
-  await quickAdd(page, "label", labelName, "/api/admin/labels");
-  await quickAdd(page, "genres", genreName, "/api/admin/genres");
-
   // Product Type is left alone — the page server-pre-fills it from the
   // seeded `12"` format (app/admin/catalog/new/page.tsx's
   // DEFAULT_PRODUCT_TYPE_NAME), so there's nothing to pick here.
 
-  await page.locator("#price").fill("19.99");
+  await quickAdd(page, "genres", genreName, "/api/admin/genres");
 
-  // Supplier: search for the fixture by name and wait on the real
-  // debounced network response for *that exact query*, never on keystroke
-  // timing or just any suppliers request — Combobox also fires its own
-  // unfiltered (empty-query) search on focus, which would otherwise race
-  // this one and resolve first, exactly the kind of flakiness this is
-  // meant to avoid.
-  const supplierInput = page.locator("#supplier");
-  await supplierInput.click();
-  const supplierSearch = page.waitForResponse((res) => {
-    if (!res.url().includes("/api/admin/suppliers") || res.request().method() !== "GET") {
-      return false;
-    }
-    return new URL(res.url()).searchParams.get("q") === supplierName;
-  });
-  await supplierInput.fill(supplierName);
-  await supplierSearch;
-  await page.getByRole("option").filter({ hasText: supplierName }).click();
-  await expect(supplierInput).toHaveValue(supplierName);
+  await page.locator("#price").fill("19.99");
 
   // --- Save ---
   await page.getByTestId("product-form-submit").click();

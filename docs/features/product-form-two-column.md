@@ -7,17 +7,34 @@ tokens and control vocabulary as before; layout only.
 
 ## Column map (desktop)
 
+Reordered 2026-12-09 — DOM order and Tab order are the same sequence:
+
 | Left | Right |
 |---|---|
-| Artist | Title |
-| Label | Genre |
-| Product type | Condition |
-| Price (€) | Quantity in stock (+ Sell one on edit) |
+| Supplier | Label |
 | Catalog number | — |
-| Description (spans both) | |
+| Artist (Various Artists unchecked) / Various Artists toggle (checked) | Various Artists toggle (unchecked) / — |
+| Contents, Various Artists checked (spans both) | |
+| Title | Product type |
+| Genre | Condition |
+| Price (€) | Quantity in stock (+ Sell one on edit) |
+
+The Various Artists toggle and its paired field (Artist combobox, or
+Contents when checked) are forced to start a fresh row
+(`md:col-start-1`) so they stay visually paired at this position —
+Catalog number ends up alone in its row as a result. Description was
+removed from the form entirely (not just reordered) — see
+`lib/product-input.ts` and `tasks/lessons.md`'s 2026-12-09 entry; the
+database column and existing products' values are untouched.
 
 On mobile (below `md`) the grid collapses to a single column in the same
 reading order. Error message and Save/Cancel span both columns.
+
+This table has not been kept fully in sync with every field added since
+it was written (Supplier, Various Artists/Contents were already missing
+before this reorder) — it now reflects field *order*, not necessarily
+every field's exact behavior; the component itself is the source of
+truth for that.
 
 Not included: a Cover image slot was requested in the layout spec, but
 products have no cover-image UI or API support (the `coverImage` column
