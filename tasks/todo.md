@@ -179,18 +179,19 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       import line only, from `forceCapitals` vs. `stopFocusShift`, not on the
       Enter case. `Combobox.tsx` merges cleanly. `tasks/todo.md` also conflicts
       on a trial merge, because both branches edit it.
-- [ ] **Enter-to-create debounce-staleness window** (`Combobox.tsx` /
-      `MultiCombobox.tsx`, found during `feature/combobox-enter-create`'s
-      final review, 2026-12-07). Pressing Enter on an existing
-      Artist/Genre/Label name before the 200ms debounced server search for
-      the just-typed query has resolved can fire `quickAdd()` against
-      stale `items`/`hasExact` state, hitting the server's duplicate-name
-      409 instead of silently selecting the match. Same risk the existing
-      click-based "+ Add" affordance already has today — not a regression
-      — but a narrower window, since a keyboard typist can press Enter
-      faster than 200ms after their last keystroke. Candidate fix: track
-      which query the current `items` actually belong to, and only act on
-      Enter when it matches the current `query.trim()`.
+- [x] **Enter-to-create debounce-staleness window — now guarded**
+      (`Combobox.tsx` / `MultiCombobox.tsx`, found during
+      `feature/combobox-enter-create`'s final review, 2026-12-07; fixed
+      2026-12-09, `/code-review` finding #3). Enter's no-highlight branch
+      now no-ops while a `searchPending` ref — true from the moment a
+      query change schedules the debounced search until that query's own
+      fetch resolves — is still true, instead of acting on `items` that
+      may still belong to an earlier query. Tested in both
+      `Combobox.test.tsx` and `MultiCombobox.test.tsx` ("type then Enter
+      immediately, before the debounce fires"); the Playwright
+      Enter-to-create helper (`e2e/admin-add-product.spec.ts`) now waits
+      for the "+ Add" option to render before pressing Enter, for the
+      same reason.
 - [ ] **Supplier near-duplicate protection** (`normalizedName` +
       `findDuplicateByNormalizedName`, same shape as the 2026-10-18
       reference-entity work), then optionally enable `allowCreate` for
