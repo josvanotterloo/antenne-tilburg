@@ -179,9 +179,14 @@ export async function searchProductIds(q: string): Promise<string[]> {
   if (!term) return [];
   // Escape LIKE wildcards so a user-typed % or _ is matched literally.
   const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const likeCatalogNumber = `%${term
-    .replace(/[-.\s]/g, "")
-    .replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const strippedTerm = term.replace(/[-.\s]/g, "");
+  // A query of only separators (e.g. "-", ".", "---") strips to "" — an
+  // empty ILIKE pattern ('%%') matches every row with a non-null
+  // catalogNumber, which is nearly the whole catalog. Omit the clause
+  // entirely rather than let that degenerate case through.
+  const catalogNumberClause = strippedTerm
+    ? Prisma.sql`OR translate(p."catalogNumber", ' -.', '') ILIKE ${`%${strippedTerm.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`
+    : Prisma.empty;
   const rows = await db.$queryRaw<{ id: string }[]>(
     Prisma.sql`
       SELECT id FROM "Product" p
@@ -190,7 +195,7 @@ export async function searchProductIds(q: string): Promise<string[]> {
          OR p.title % ${term}
          OR p.contents ILIKE ${like}
          OR p.contents % ${term}
-         OR translate(p."catalogNumber", ' -.', '') ILIKE ${likeCatalogNumber}
+         ${catalogNumberClause}
          OR EXISTS (
            SELECT 1 FROM "ProductArtist" pa
            JOIN "Artist" a ON a.id = pa."artistId"

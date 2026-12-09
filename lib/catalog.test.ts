@@ -328,6 +328,20 @@ describe("searchProductIds", () => {
     expect(arg.text).toContain("ProductArtist"); // artist match still present
     expect(arg.text).toMatch(/translate\(p\."catalogNumber"/); // catalog number match still present
   });
+
+  it.each(["-", ".", " - . ", "---"])(
+    "omits the catalog number clause entirely for a query of only separators (%j) — stripped to empty, it would otherwise ILIKE '%%' and match every non-null catalog number in the catalog",
+    async (q) => {
+      vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
+      await searchProductIds(q);
+      const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+        text: string;
+        values: unknown[];
+      };
+      expect(arg.text).not.toMatch(/translate\(p\."catalogNumber"/);
+      expect(arg.values).not.toContain("%%");
+    },
+  );
 });
 
 describe("getCatalogPage", () => {
