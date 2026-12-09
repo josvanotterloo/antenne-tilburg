@@ -106,6 +106,50 @@ describe("ProductForm", () => {
     expect(screen.queryByRole("textbox", { name: /beschrijving/i })).toBeNull();
   });
 
+  it("follows the requested field order for Tab navigation: Leverancier, Label, Catalogusnummer, Artiesten group, Titel, Formaat, Genres, Conditie, Prijs, Aantal", async () => {
+    const user = userEvent.setup();
+    render(<ProductForm locale="NL" />);
+
+    const expectedOrder = [
+      screen.getByRole("combobox", { name: /leverancier/i }),
+      screen.getByRole("combobox", { name: /^label$/i }),
+      screen.getByRole("textbox", { name: /catalogusnummer/i }),
+      screen.getByRole("combobox", { name: /artiesten/i }),
+      screen.getByRole("checkbox", { name: /diverse artiesten/i }),
+      screen.getByRole("textbox", { name: /titel/i }),
+      screen.getByRole("combobox", { name: /formaat/i }),
+      screen.getByRole("combobox", { name: /genres/i }),
+      screen.getByRole("button", { name: "Nieuw" }),
+      screen.getByRole("button", { name: "Tweedehands" }),
+      screen.getByRole("spinbutton", { name: /prijs/i }),
+      screen.getByRole("spinbutton", { name: /aantal/i }),
+    ];
+
+    await user.tab();
+    for (const [i, el] of expectedOrder.entries()) {
+      expect(document.activeElement, `tab stop ${i} (${el.getAttribute("id") ?? el.textContent})`).toBe(el);
+      if (i < expectedOrder.length - 1) await user.tab();
+    }
+  });
+
+  it("keeps the Various Artists toggle and its field together, right after Catalogusnummer and before Titel, when Various Artists is checked", async () => {
+    const user = userEvent.setup();
+    render(<ProductForm locale="NL" />);
+    await user.click(screen.getByRole("checkbox", { name: /diverse artiesten/i }));
+
+    const catalogNumber = screen.getByRole("textbox", { name: /catalogusnummer/i });
+    const checkbox = screen.getByRole("checkbox", { name: /diverse artiesten/i });
+    const contents = screen.getByRole("textbox", { name: /artiesten op deze release/i });
+    const title = screen.getByRole("textbox", { name: /titel/i });
+
+    const isBefore = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    expect(isBefore(catalogNumber, checkbox)).toBe(true);
+    expect(isBefore(checkbox, contents)).toBe(true);
+    expect(isBefore(contents, title)).toBe(true);
+  });
+
   it("associates labels with inputs — clicking a label focuses its field", async () => {
     const user = userEvent.setup();
     render(<ProductForm locale="NL" />);

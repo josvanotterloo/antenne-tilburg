@@ -344,8 +344,78 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
       onSubmit={handleSubmit}
       className="grid max-w-3xl grid-cols-1 gap-4 md:grid-cols-2"
     >
+      <Field label={supplierFieldLabel} htmlFor="supplier">
+        <Combobox
+          id="supplier"
+          label={supplierFieldLabel}
+          endpoint="/api/admin/suppliers"
+          value={supplier}
+          onChange={(option) => {
+            setSupplier(option);
+            setSupplierNotice(false);
+          }}
+          allowCreate={false}
+          labels={{
+            searchError: comboboxSearchError,
+            quickAdd: comboboxQuickAdd,
+            placeholder: comboboxSelectPlaceholder(supplierFieldLabel),
+          }}
+        />
+        {supplierNotice && (
+          <p role="status" className="text-xs text-admin-ink-muted">
+            {t("productForm.rememberedSupplierUnavailable", locale)}
+          </p>
+        )}
+      </Field>
+
+      <Field label={labelFieldLabel} htmlFor="label">
+        <Combobox
+          id="label"
+          label={labelFieldLabel}
+          endpoint="/api/admin/labels"
+          value={label}
+          labels={{
+            searchError: comboboxSearchError,
+            quickAdd: comboboxQuickAdd,
+            placeholder: comboboxSelectPlaceholder(labelFieldLabel),
+          }}
+          onChange={(option) => {
+            setLabel(option);
+            // Opportunistic prefill: only on create, and only if the admin
+            // hasn't already picked a supplier — never overwrite a manual pick.
+            if (!product && !supplier) {
+              const withSupplier = option as ComboboxOption & {
+                supplierId?: string | null;
+                supplierName?: string | null;
+              };
+              if (withSupplier.supplierId) {
+                setSupplier({
+                  id: withSupplier.supplierId,
+                  name: withSupplier.supplierName ?? "",
+                });
+              }
+            }
+          }}
+          required
+        />
+      </Field>
+
+      <Field label={t("productForm.catalogNumber", locale)} htmlFor="catalog-number">
+        <input
+          id="catalog-number"
+          value={catalogNumber}
+          onChange={handleCatalogNumberChange}
+          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
+        />
+      </Field>
+
+      {/* Various Artists: the toggle and its paired field (Artists when
+          unchecked, Contents when checked) are kept visually together by
+          forcing whichever renders first in DOM for the current state to
+          start a fresh grid row (md:col-start-1) — same technique already
+          used for Contents' own md:col-span-2 below. */}
       {!isVariousArtists && (
-        <Field label={artistsLabel} htmlFor={ARTISTS_FIELD_ID}>
+        <Field label={artistsLabel} htmlFor={ARTISTS_FIELD_ID} className="md:col-start-1">
           <MultiCombobox
             id={ARTISTS_FIELD_ID}
             label={artistsLabel}
@@ -362,7 +432,11 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         </Field>
       )}
 
-      <Field label={t("productForm.variousArtists", locale)} htmlFor="various-artists">
+      <Field
+        label={t("productForm.variousArtists", locale)}
+        htmlFor="various-artists"
+        className={isVariousArtists ? "md:col-start-1" : undefined}
+      >
         <input
           id="various-artists"
           type="checkbox"
@@ -398,53 +472,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         />
       </Field>
 
-      <Field label={labelFieldLabel} htmlFor="label">
-        <Combobox
-          id="label"
-          label={labelFieldLabel}
-          endpoint="/api/admin/labels"
-          value={label}
-          labels={{
-            searchError: comboboxSearchError,
-            quickAdd: comboboxQuickAdd,
-            placeholder: comboboxSelectPlaceholder(labelFieldLabel),
-          }}
-          onChange={(option) => {
-            setLabel(option);
-            // Opportunistic prefill: only on create, and only if the admin
-            // hasn't already picked a supplier — never overwrite a manual pick.
-            if (!product && !supplier) {
-              const withSupplier = option as ComboboxOption & {
-                supplierId?: string | null;
-                supplierName?: string | null;
-              };
-              if (withSupplier.supplierId) {
-                setSupplier({
-                  id: withSupplier.supplierId,
-                  name: withSupplier.supplierName ?? "",
-                });
-              }
-            }
-          }}
-          required
-        />
-      </Field>
-
-      <Field label={genresLabel} htmlFor="genres">
-        <MultiCombobox
-          id="genres"
-          label={genresLabel}
-          endpoint="/api/admin/genres"
-          selected={genres}
-          onChange={setGenres}
-          required
-          labels={{
-            ...multiComboboxLabels,
-            placeholder: t("productForm.genresPlaceholder", locale),
-          }}
-        />
-      </Field>
-
       <Field label={productTypeLabel} htmlFor="product-type">
         <Combobox
           id="product-type"
@@ -461,28 +488,19 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
         />
       </Field>
 
-      <Field label={supplierFieldLabel} htmlFor="supplier">
-        <Combobox
-          id="supplier"
-          label={supplierFieldLabel}
-          endpoint="/api/admin/suppliers"
-          value={supplier}
-          onChange={(option) => {
-            setSupplier(option);
-            setSupplierNotice(false);
-          }}
-          allowCreate={false}
+      <Field label={genresLabel} htmlFor="genres">
+        <MultiCombobox
+          id="genres"
+          label={genresLabel}
+          endpoint="/api/admin/genres"
+          selected={genres}
+          onChange={setGenres}
+          required
           labels={{
-            searchError: comboboxSearchError,
-            quickAdd: comboboxQuickAdd,
-            placeholder: comboboxSelectPlaceholder(supplierFieldLabel),
+            ...multiComboboxLabels,
+            placeholder: t("productForm.genresPlaceholder", locale),
           }}
         />
-        {supplierNotice && (
-          <p role="status" className="text-xs text-admin-ink-muted">
-            {t("productForm.rememberedSupplierUnavailable", locale)}
-          </p>
-        )}
       </Field>
 
       <Field label={t("productForm.condition", locale)}>
@@ -559,15 +577,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
           </p>
         </Field>
       )}
-
-      <Field label={t("productForm.catalogNumber", locale)} htmlFor="catalog-number">
-        <input
-          id="catalog-number"
-          value={catalogNumber}
-          onChange={handleCatalogNumberChange}
-          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
-        />
-      </Field>
 
       {justAdded && (
         <p role="status" className="text-sm md:col-span-2">
