@@ -9,6 +9,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
+vi.mock("@/lib/log/log", () => ({ logEvent: vi.fn() }));
+
 import {
   JUST_IN_DAYS,
   PAGE_SIZE,
@@ -18,6 +20,7 @@ import {
   pageToSkip,
   pageCount,
   searchProductIds,
+  SEARCH_IDS_CAP,
   getCatalogPage,
   getLatestProducts,
   isJustIn,
@@ -34,6 +37,7 @@ import {
   shopDisplayTime,
 } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import { logEvent } from "@/lib/log/log";
 
 describe("constants", () => {
   it("exposes JUST_IN_DAYS=30 and PAGE_SIZE=50", () => {
@@ -342,6 +346,33 @@ describe("searchProductIds", () => {
       expect(arg.values).not.toContain("%%");
     },
   );
+
+  it("caps the number of ids a single query can ever materialize", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
+    await searchProductIds("e");
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+      text: string;
+      values: unknown[];
+    };
+    expect(arg.text.toUpperCase()).toMatch(/LIMIT \$\d+\s*$/);
+    expect(arg.values).toContain(SEARCH_IDS_CAP);
+  });
+
+  it("logs when the cap is hit, since ids beyond it are silently dropped (not a correctness guarantee)", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue(
+      Array.from({ length: SEARCH_IDS_CAP }, (_, i) => ({ id: `p${i}` })) as never,
+    );
+    await searchProductIds("e");
+    expect(logEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "catalog.search.capped", cap: SEARCH_IDS_CAP }),
+    );
+  });
+
+  it("does not log when the result is under the cap", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([{ id: "p1" }] as never);
+    await searchProductIds("Surgeon");
+    expect(logEvent).not.toHaveBeenCalled();
+  });
 });
 
 describe("getCatalogPage", () => {
@@ -365,25 +396,6 @@ describe("getCatalogPage", () => {
     expect(arg.take).toBe(PAGE_SIZE);
   });
 
-  it("passes q to FTS and injects the matched ids into the where", async () => {
-    vi.mocked(db.$queryRaw).mockResolvedValue([{ id: "p9" }] as never);
-    vi.mocked(db.product.findMany).mockResolvedValue([] as never);
-    vi.mocked(db.product.count).mockResolvedValue(0 as never);
-
-    await getCatalogPage({ q: "surgeon", onlyInStock: true });
-
-    const ftsArg = vi.mocked(db.$queryRaw).mock.calls[0][0] as {
-      values: unknown[];
-    };
-    expect(ftsArg.values).toContain("surgeon");
-    const where = (
-      vi.mocked(db.product.findMany).mock.calls[0][0] as {
-        where: { id?: { in: string[] } };
-      }
-    ).where;
-    expect(where.id).toEqual({ in: ["p9"] });
-  });
-
   it("does not run FTS when there is no q", async () => {
     vi.mocked(db.product.findMany).mockResolvedValue([] as never);
     vi.mocked(db.product.count).mockResolvedValue(0 as never);
@@ -391,6 +403,80 @@ describe("getCatalogPage", () => {
     await getCatalogPage({ onlyInStock: true });
 
     expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  // q + onlyInStock (no other filter, default/"date" sort) is the one
+  // combination the admin catalog page actually uses — it counts and pages
+  // entirely in SQL (getCatalogPageBySearch) rather than materializing an
+  // id array into Prisma's `id: { in: ... } }`, which is what let a common
+  // search term crash the page before (bug report: "too many bind
+  // variables... received 46625"). Prisma.sql's own count/id-page queries
+  // are asserted on directly, not db.product.count/findMany's `where`,
+  // since the count/pagination now happen in the raw queries themselves.
+  describe("the q + onlyInStock fast path", () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it("counts and pages via SQL, then hydrates only the bounded page of ids through Prisma", async () => {
+      vi.mocked(db.$queryRaw)
+        .mockResolvedValueOnce([{ total: 2 }] as never) // count query
+        .mockResolvedValueOnce([{ id: "p9" }, { id: "p10" }] as never); // id-page query
+      vi.mocked(db.product.findMany).mockResolvedValue([{ id: "p9" }, { id: "p10" }] as never);
+
+      const res = await getCatalogPage({ q: "surgeon", onlyInStock: true });
+
+      expect(db.$queryRaw).toHaveBeenCalledTimes(2);
+      const countArg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+        text: string;
+        values: unknown[];
+      };
+      expect(countArg.text.toUpperCase()).toContain("COUNT(*)");
+      expect(countArg.text).toContain('"inStock"');
+      expect(countArg.values).toContain("surgeon");
+
+      const idPageArg = vi.mocked(db.$queryRaw).mock.calls[1][0] as unknown as {
+        text: string;
+      };
+      expect(idPageArg.text.toUpperCase()).toContain("LIMIT");
+      expect(idPageArg.text.toUpperCase()).toContain("OFFSET");
+
+      expect(db.product.count).not.toHaveBeenCalled();
+      const findManyArg = vi.mocked(db.product.findMany).mock.calls[0][0] as {
+        where: { id?: { in: string[] } };
+      };
+      expect(findManyArg.where.id).toEqual({ in: ["p9", "p10"] });
+      expect(res.total).toBe(2);
+      expect(res.products).toHaveLength(2);
+    });
+
+    it("skips the hydrating findMany call when no ids match", async () => {
+      vi.mocked(db.$queryRaw)
+        .mockResolvedValueOnce([{ total: 0 }] as never)
+        .mockResolvedValueOnce([] as never);
+
+      const res = await getCatalogPage({ q: "zzz-no-match", onlyInStock: true });
+
+      expect(db.product.findMany).not.toHaveBeenCalled();
+      expect(res.total).toBe(0);
+      expect(res.products).toEqual([]);
+    });
+
+    it("falls back to the general (capped) path when q is combined with a filter the fast path doesn't cover", async () => {
+      vi.mocked(db.$queryRaw).mockResolvedValue([{ id: "p1" }] as never);
+      vi.mocked(db.product.findMany).mockResolvedValue([] as never);
+      vi.mocked(db.product.count).mockResolvedValue(0 as never);
+
+      await getCatalogPage({ q: "surgeon", onlyInStock: true, genreId: "techno" });
+
+      // Only one $queryRaw call (searchProductIds) — not the fast path's two.
+      expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(db.product.count).toHaveBeenCalledTimes(1);
+      const where = (
+        vi.mocked(db.product.findMany).mock.calls[0][0] as {
+          where: { id?: { in: string[] } };
+        }
+      ).where;
+      expect(where.id).toEqual({ in: ["p1"] });
+    });
   });
 });
 

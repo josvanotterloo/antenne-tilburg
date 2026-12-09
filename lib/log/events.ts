@@ -52,6 +52,15 @@ export type LogEvent =
       requestId: string;
       where: string;
       errorKind: string;
+    }
+  | {
+      event: "catalog.search.capped";
+      requestId: string;
+      // The id limit applied, not a match count — the real count beyond it
+      // is unknown by design (search_vector/trigram matching has no plain
+      // index to count against cheaply at that scale without materializing
+      // the ids, which is exactly what this cap exists to avoid).
+      cap: number;
     };
 
 // Sentinel for a mutation with no human actor (seeds, migrations, system

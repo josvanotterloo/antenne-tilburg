@@ -1,6 +1,7 @@
 import { Prisma, type AdminLocale } from "@prisma/client";
 
 import { db } from "@/lib/db";
+import { logEvent } from "@/lib/log/log";
 
 // Shared catalog query logic for the public /stock listing and /admin/catalog.
 // Keep all filtering/sorting/pagination server-side — the catalog may reach
@@ -169,14 +170,14 @@ export function isJustIn(
 // added; at the current catalog size this full scan is fine, but if it ever
 // shows up slow, a functional trigram index on the stripped expression
 // would fix it — not attempted here, since nothing today indicates it's
-// needed. Returns matching product ids to inject into the Prisma where
-// clause. Trigram GIN indexes (migrations `catalog_fuzzy_search`,
+// needed. Trigram GIN indexes (migrations `catalog_fuzzy_search`,
 // `finalize_artist_entity`, `label_search_trgm`,
 // `add_various_artists_support`, and `product_genre_many_to_many`) keep the
-// rest fast.
-export async function searchProductIds(q: string): Promise<string[]> {
-  const term = q.trim();
-  if (!term) return [];
+// rest fast. Returns a boolean Prisma.sql fragment (no leading WHERE) —
+// shared by searchProductIds below and getCatalogPageBySearch, which needs
+// the identical predicate inside its own count/id-page raw queries rather
+// than a second, hand-duplicated copy of it.
+function buildSearchClause(term: string): Prisma.Sql {
   // Escape LIKE wildcards so a user-typed % or _ is matched literally.
   const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const strippedTerm = term.replace(/[-.\s]/g, "");
@@ -187,34 +188,65 @@ export async function searchProductIds(q: string): Promise<string[]> {
   const catalogNumberClause = strippedTerm
     ? Prisma.sql`OR translate(p."catalogNumber", ' -.', '') ILIKE ${`%${strippedTerm.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`
     : Prisma.empty;
+  return Prisma.sql`(
+    p.search_vector @@ websearch_to_tsquery('english', ${term})
+    OR p.title ILIKE ${like}
+    OR p.title % ${term}
+    OR p.contents ILIKE ${like}
+    OR p.contents % ${term}
+    ${catalogNumberClause}
+    OR EXISTS (
+      SELECT 1 FROM "ProductArtist" pa
+      JOIN "Artist" a ON a.id = pa."artistId"
+      WHERE pa."productId" = p.id
+        AND (a.name ILIKE ${like} OR a.name % ${term})
+    )
+    OR EXISTS (
+      SELECT 1 FROM "Label" l
+      WHERE l.id = p."labelId"
+        AND (l.name ILIKE ${like} OR l.name % ${term})
+    )
+    OR EXISTS (
+      SELECT 1 FROM "ProductGenre" pg
+      JOIN "Genre" g ON g.id = pg."genreId"
+      WHERE pg."productId" = p.id
+        AND (g.name ILIKE ${like} OR g.name % ${term})
+    )
+  )`;
+}
+
+// Safety net, not a correctness guarantee: searchProductIds's result is
+// materialized into Prisma's `id: { in: ids } }` by getCatalogPage's
+// fallback path (buildCatalogWhere, below) for any q combined with a filter
+// other than plain onlyInStock — and Postgres rejects a prepared statement
+// with more than 32,767 bind variables, one per id. No production caller
+// combines q with those other filters today (see CatalogFilters' comment),
+// so this LIMIT exists only to stop a future or malicious combination from
+// crashing the page — it does not paginate or count correctly once hit
+// (the ids beyond the cap are silently dropped, in arbitrary order, since
+// there's no ORDER BY here). The real fix for the one combination that IS
+// used in production (q + onlyInStock) is getCatalogPageBySearch below,
+// which never materializes an id array at all.
+export const SEARCH_IDS_CAP = 10_000;
+
+export async function searchProductIds(q: string): Promise<string[]> {
+  const term = q.trim();
+  if (!term) return [];
   const rows = await db.$queryRaw<{ id: string }[]>(
     Prisma.sql`
       SELECT id FROM "Product" p
-      WHERE p.search_vector @@ websearch_to_tsquery('english', ${term})
-         OR p.title ILIKE ${like}
-         OR p.title % ${term}
-         OR p.contents ILIKE ${like}
-         OR p.contents % ${term}
-         ${catalogNumberClause}
-         OR EXISTS (
-           SELECT 1 FROM "ProductArtist" pa
-           JOIN "Artist" a ON a.id = pa."artistId"
-           WHERE pa."productId" = p.id
-             AND (a.name ILIKE ${like} OR a.name % ${term})
-         )
-         OR EXISTS (
-           SELECT 1 FROM "Label" l
-           WHERE l.id = p."labelId"
-             AND (l.name ILIKE ${like} OR l.name % ${term})
-         )
-         OR EXISTS (
-           SELECT 1 FROM "ProductGenre" pg
-           JOIN "Genre" g ON g.id = pg."genreId"
-           WHERE pg."productId" = p.id
-             AND (g.name ILIKE ${like} OR g.name % ${term})
-         )
+      WHERE ${buildSearchClause(term)}
+      LIMIT ${SEARCH_IDS_CAP}
     `,
   );
+  if (rows.length >= SEARCH_IDS_CAP) {
+    // No request-id threading here: lib/catalog.ts is imported from server
+    // components and scripts with no request context (lib/log/context.ts's
+    // AsyncLocalStorage is Node-only and not safe to import into this
+    // module — it broke the build for a page that bundles this
+    // transitively), so there's never a real one to report anyway.
+    logEvent({ event: "catalog.search.capped", requestId: "unknown", cap: SEARCH_IDS_CAP });
+  }
   return rows.map((r) => r.id);
 }
 
@@ -256,15 +288,84 @@ export interface CatalogResult {
   pageCount: number;
 }
 
+// The only production combination of a search term with another filter
+// (admin's catalog page: q + onlyInStock, always sort:"date" — see
+// CatalogFilters' comment on the other filters being unexercised with q).
+// Counts and paginates with the search predicate entirely in SQL, so the
+// bind-variable crash that getCatalogPage's general path is merely capped
+// against (see SEARCH_IDS_CAP) cannot happen here at all: at most PAGE_SIZE
+// ids are ever materialized, regardless of how many rows match.
+async function getCatalogPageBySearch(
+  term: string,
+  onlyInStock: boolean | undefined,
+  page: string | number | undefined,
+  order: string | undefined,
+): Promise<CatalogResult> {
+  const clause = buildSearchClause(term);
+  const stockClause = onlyInStock ? Prisma.sql`AND p."inStock" = true` : Prisma.empty;
+  const dir = order === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+  const skip = pageToSkip(page);
+
+  const [{ total }] = await db.$queryRaw<{ total: number }[]>(
+    Prisma.sql`SELECT count(*)::int AS total FROM "Product" p WHERE ${clause} ${stockClause}`,
+  );
+
+  const idRows = await db.$queryRaw<{ id: string }[]>(
+    Prisma.sql`
+      SELECT p.id FROM "Product" p
+      WHERE ${clause} ${stockClause}
+      ORDER BY p."createdAt" ${dir}
+      LIMIT ${PAGE_SIZE} OFFSET ${skip}
+    `,
+  );
+  const pageIds = idRows.map((r) => r.id);
+
+  // Bounded to at most PAGE_SIZE ids — safe to hand to Prisma's typed
+  // findMany for the actual row shape (CATALOG_INCLUDE). Its own orderBy
+  // reproduces the same ordering among just these ids.
+  const products = pageIds.length
+    ? await db.product.findMany({
+        where: { id: { in: pageIds } },
+        orderBy: { createdAt: order === "asc" ? "asc" : "desc" },
+        include: CATALOG_INCLUDE,
+      })
+    : [];
+
+  return {
+    products,
+    total,
+    page: parsePage(page),
+    pageCount: pageCount(total),
+  };
+}
+
 // Orchestrates a full catalog page: optional FTS, filtered/sorted query and the
 // matching count run in parallel, server-side, always bounded by take/skip.
 // Shared by /stock (onlyInStock) and /admin/catalog.
 export async function getCatalogPage(
   query: CatalogQuery,
 ): Promise<CatalogResult> {
-  const ids = query.q?.trim()
-    ? await searchProductIds(query.q)
-    : undefined;
+  const term = query.q?.trim();
+
+  // Route to the SQL-first path whenever it's safe to: a search term with
+  // no other structural filter and no non-default sort. Every other
+  // combination (no term, or q mixed with a filter/sort no production
+  // caller actually uses — see CatalogFilters) falls through to the
+  // general path below, protected only by searchProductIds's cap.
+  if (
+    term &&
+    !query.artistIds?.length &&
+    !query.genreId &&
+    !query.labelId &&
+    !query.productTypeId &&
+    !query.condition &&
+    !query.justIn &&
+    (!query.sort || query.sort === "date")
+  ) {
+    return getCatalogPageBySearch(term, query.onlyInStock, query.page, query.order);
+  }
+
+  const ids = term ? await searchProductIds(term) : undefined;
 
   const where = buildCatalogWhere({
     artistIds: query.artistIds,
