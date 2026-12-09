@@ -40,6 +40,17 @@ async function quickAdd(
     (res) => res.url().includes(endpoint) && res.request().method() === "POST",
   );
   if (via === "enter") {
+    // Wait for the debounced search to actually resolve and the "+ Add"
+    // option to render before pressing Enter — Enter no-ops while that
+    // search is still pending (components/ui/Combobox.tsx's searchPending
+    // guard), so pressing it right after fill() would, by timing accident,
+    // either hit the gap or silently do nothing instead of creating.
+    // Matched case-insensitively: a field with uppercaseQuickAdd (Artists)
+    // renders the row in capitals, not as typed.
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await page
+      .getByRole("option", { name: new RegExp(`add .*${escapedName}`, "i") })
+      .waitFor();
     await input.press("Enter");
   } else {
     await page.getByRole("option").filter({ hasText: name }).click();
