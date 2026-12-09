@@ -66,12 +66,18 @@ export function Combobox({
   const filter = query.trim().toLowerCase();
   // Discards responses that arrive after a newer search started.
   const searchSeq = useRef(0);
+  // True from the moment a query change schedules a debounced search until
+  // that search resolves — lets Enter tell "items matches this query" apart
+  // from "items is still whatever an earlier query left behind". Read only
+  // by the Enter handler, never rendered, so a ref (not state) is correct.
+  const searchPending = useRef(false);
 
   // Server-side typeahead: while open, any query change (including the initial
   // empty query on focus) fetches matches after a debounce.
   useEffect(() => {
     if (!open) return;
     const seq = ++searchSeq.current;
+    searchPending.current = true;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
@@ -82,12 +88,14 @@ export function Combobox({
         if (seq === searchSeq.current) {
           setItems(matches);
           setSearchError(null);
+          searchPending.current = false;
         }
       } catch {
         if (seq === searchSeq.current) {
           setSearchError(
             labels?.searchError ?? "Couldn't load suggestions. Keep typing to retry.",
           );
+          searchPending.current = false;
         }
       }
     }, SEARCH_DEBOUNCE_MS);
@@ -151,8 +159,9 @@ export function Combobox({
         event.preventDefault();
         if (highlight < 0) {
           // No highlight: act on the typed text like "+ Add" would, but never
-          // create a duplicate of an existing name.
-          if (!allowCreate || filter.length === 0) return;
+          // create a duplicate of an existing name, and never act on a
+          // still-pending search — items may still belong to an earlier query.
+          if (!allowCreate || filter.length === 0 || searchPending.current) return;
           const decision = decideEnterMatch(filter, items, NO_SELECTED_IDS);
           if (decision.action === "select") pick(decision.option);
           else if (decision.action === "create") void quickAdd();

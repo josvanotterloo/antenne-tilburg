@@ -211,6 +211,30 @@ describe("Combobox (server typeahead)", () => {
       );
     });
 
+    it("Enter does nothing while the debounced search for the current query is still pending (type then Enter immediately)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const { onChange } = setup();
+
+        const input = screen.getByRole("combobox", { name: /genre/i });
+        await user.click(input);
+        await user.type(input, "techno");
+        // Pressed before the 200ms debounce for "techno" has fired — items
+        // still reflect whatever the initial empty-query fetch on focus
+        // returned, not this search.
+        await user.keyboard("{Enter}");
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalledWith(
+          "/api/admin/genres",
+          expect.objectContaining({ method: "POST" }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("Enter with no highlight and no exact match creates through the same quick-add path as clicking it", async () => {
       const user = userEvent.setup();
       const { onChange } = setup();
@@ -219,6 +243,11 @@ describe("Combobox (server typeahead)", () => {
       await user.click(input);
       await user.type(input, "Dub");
       await screen.findByText(/add "dub"/i);
+      // The "+ Add" row shows as soon as `items` has no local match, which
+      // is true even before the debounced search resolves (the server has
+      // no "Dub" either way) — wait out the real debounce so Enter acts on
+      // the resolved search, not a pending one.
+      await new Promise((resolve) => setTimeout(resolve, 250));
       await user.keyboard("{Enter}");
 
       expect(fetchMock).toHaveBeenCalledWith(

@@ -63,11 +63,17 @@ export function MultiCombobox({
 
   const filter = query.trim().toLowerCase();
   const searchSeq = useRef(0);
+  // True from the moment a query change schedules a debounced search until
+  // that search resolves — lets Enter tell "items matches this query" apart
+  // from "items is still whatever an earlier query left behind". Read only
+  // by the Enter handler, never rendered, so a ref (not state) is correct.
+  const searchPending = useRef(false);
   const selectedIds = new Set(selected.map((o) => o.id));
 
   useEffect(() => {
     if (!open) return;
     const seq = ++searchSeq.current;
+    searchPending.current = true;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
@@ -78,12 +84,14 @@ export function MultiCombobox({
         if (seq === searchSeq.current) {
           setItems(matches);
           setSearchError(null);
+          searchPending.current = false;
         }
       } catch {
         if (seq === searchSeq.current) {
           setSearchError(
             labels?.searchError ?? "Couldn't load suggestions. Keep typing to retry.",
           );
+          searchPending.current = false;
         }
       }
     }, SEARCH_DEBOUNCE_MS);
@@ -162,7 +170,7 @@ export function MultiCombobox({
         if (highlight >= 0) {
           if (highlight < selectable.length) pick(selectable[highlight]);
           else if (showQuickAdd) void quickAdd();
-        } else if (filter.length > 0) {
+        } else if (filter.length > 0 && !searchPending.current) {
           // Exact-match count is taken over all `items`, not just
           // `selectable` — a legacy case-variant duplicate (e.g. chip
           // "Mr. Fingers" already selected, "MR. FINGERS" still selectable
