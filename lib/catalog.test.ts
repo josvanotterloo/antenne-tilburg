@@ -334,16 +334,10 @@ describe("searchProductIds", () => {
   });
 
   it.each(["-", ".", " - . ", "---"])(
-    "omits the catalog number clause entirely for a query of only separators (%j) — stripped to empty, it would otherwise ILIKE '%%' and match every non-null catalog number in the catalog",
+    "treats a query of only separators (%j) as blank — no non-separator character carries any real signal, for the catalog-number clause or any other",
     async (q) => {
-      vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
-      await searchProductIds(q);
-      const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
-        text: string;
-        values: unknown[];
-      };
-      expect(arg.text).not.toMatch(/translate\(p\."catalogNumber"/);
-      expect(arg.values).not.toContain("%%");
+      expect(await searchProductIds(q)).toEqual([]);
+      expect(db.$queryRaw).not.toHaveBeenCalled();
     },
   );
 
@@ -404,6 +398,22 @@ describe("getCatalogPage", () => {
 
     expect(db.$queryRaw).not.toHaveBeenCalled();
   });
+
+  it.each(["-", ".", "---"])(
+    "treats a q of only separators (%j) exactly like no q at all — no FTS, no narrowing to matched ids",
+    async (q) => {
+      vi.mocked(db.product.findMany).mockResolvedValue([] as never);
+      vi.mocked(db.product.count).mockResolvedValue(0 as never);
+
+      await getCatalogPage({ q, onlyInStock: true });
+
+      expect(db.$queryRaw).not.toHaveBeenCalled();
+      const where = (
+        vi.mocked(db.product.findMany).mock.calls[0][0] as { where: { id?: unknown } }
+      ).where;
+      expect(where.id).toBeUndefined();
+    },
+  );
 
   // q + onlyInStock (no other filter, default/"date" sort) is the one
   // combination the admin catalog page actually uses — it counts and pages

@@ -231,7 +231,10 @@ export const SEARCH_IDS_CAP = 10_000;
 
 export async function searchProductIds(q: string): Promise<string[]> {
   const term = q.trim();
-  if (!term) return [];
+  // A query with no non-separator character (e.g. "-", ".", "---") carries
+  // no real signal for any clause, not just the catalog-number one —
+  // treat it exactly like an empty query.
+  if (!term || !term.replace(/[-.\s]/g, "")) return [];
   const rows = await db.$queryRaw<{ id: string }[]>(
     Prisma.sql`
       SELECT id FROM "Product" p
@@ -345,7 +348,10 @@ async function getCatalogPageBySearch(
 export async function getCatalogPage(
   query: CatalogQuery,
 ): Promise<CatalogResult> {
-  const term = query.q?.trim();
+  const trimmed = query.q?.trim();
+  // A term with no non-separator character carries no real signal for any
+  // clause — treat it exactly like no term at all (same as searchProductIds).
+  const term = trimmed && trimmed.replace(/[-.\s]/g, "") ? trimmed : undefined;
 
   // Route to the SQL-first path whenever it's safe to: a search term with
   // no other structural filter and no non-default sort. Every other
