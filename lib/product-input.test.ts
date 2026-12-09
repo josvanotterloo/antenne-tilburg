@@ -46,6 +46,15 @@ describe("parseProductInput", () => {
     expect(result.data.description).toBeNull();
   });
 
+  it("treats an absent description key as 'leave unchanged' (undefined), distinct from an explicit blank (null)", () => {
+    // Property access reads a key set to `undefined` the same as one left
+    // out entirely — this is equivalent to the key never being sent.
+    const result = parseProductInput({ ...VALID, description: undefined });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.description).toBeUndefined();
+  });
+
   it.each([
     ["title", { ...VALID, title: "" }],
     ["labelId", { ...VALID, labelId: "" }],
@@ -246,6 +255,25 @@ describe("toProductData — no longer touches quantity/inStock", () => {
     );
     expect(data.isVariousArtists).toBe(true);
     expect(data.contents).toBe("Surgeon, Regis");
+  });
+
+  it.each(["create", "update"] as const)(
+    "omits description from the returned data when it's undefined (mode: %s) — an update must leave the existing value alone",
+    (mode) => {
+      const data = toProductData(
+        { ...base, description: undefined },
+        { primaryArtistName: "Vril", mode },
+      );
+      expect(data).not.toHaveProperty("description");
+    },
+  );
+
+  it("still includes an explicit null description (direct-API clearing still works)", () => {
+    const data = toProductData(
+      { ...base, description: null },
+      { primaryArtistName: "Vril", mode: "update" },
+    );
+    expect(data).toHaveProperty("description", null);
   });
 
   it("never includes quantity or inStock in the returned data", () => {

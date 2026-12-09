@@ -13,7 +13,10 @@ export interface ProductInput {
   supplierId: string | null;
   condition: "NEW" | "SECONDHAND";
   price: string;
-  description: string | null;
+  // undefined means "key not sent" — the admin form no longer collects
+  // this, and an update must leave the existing value alone rather than
+  // normalize an absent key to a writable null (see toProductData).
+  description: string | null | undefined;
   // Various Artists / compilation flag. When true, artistIds is empty here —
   // the route resolves the real link server-side (see
   // lib/resolve-artists.ts's resolveVariousArtists) — and contents carries
@@ -129,7 +132,7 @@ export function parseProductInput(body: unknown): ParseResult {
       supplierId: str(b.supplierId) || null,
       condition: b.condition,
       price: String(price),
-      description: str(b.description) || null,
+      description: b.description === undefined ? undefined : str(b.description) || null,
       isVariousArtists,
       contents: isVariousArtists ? forceCapitals(str(b.contents)) || null : null,
       quantity,
@@ -155,7 +158,9 @@ export function toProductData(
     catalogNumber: data.catalogNumber,
     condition: data.condition,
     price: data.price,
-    description: data.description,
+    // Omitted entirely when undefined (key absent from the request) so an
+    // update leaves the existing value alone — see ProductInput.description.
+    ...(data.description !== undefined ? { description: data.description } : {}),
     isVariousArtists: data.isVariousArtists,
     contents: data.contents,
     label: { connect: { id: data.labelId } },
