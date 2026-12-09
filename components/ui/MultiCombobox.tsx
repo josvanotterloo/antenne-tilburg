@@ -311,6 +311,7 @@ export function MultiCombobox({
             <li
               role="option"
               aria-selected={false}
+              data-testid="combobox-quick-add"
               onMouseDown={(e) => {
                 e.preventDefault();
                 void quickAdd();

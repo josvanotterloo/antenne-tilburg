@@ -40,17 +40,18 @@ async function quickAdd(
     (res) => res.url().includes(endpoint) && res.request().method() === "POST",
   );
   if (via === "enter") {
-    // Wait for the debounced search to actually resolve and the "+ Add"
+    // Wait for the debounced search to actually resolve and the quick-add
     // option to render before pressing Enter — Enter no-ops while that
     // search is still pending (components/ui/Combobox.tsx's searchPending
     // guard), so pressing it right after fill() would, by timing accident,
     // either hit the gap or silently do nothing instead of creating.
-    // Matched case-insensitively: a field with uppercaseQuickAdd (Artists)
-    // renders the row in capitals, not as typed.
-    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    await page
-      .getByRole("option", { name: new RegExp(`add .*${escapedName}`, "i") })
-      .waitFor();
+    // Scoped to this field's own listbox (via aria-controls) rather than
+    // matched by text: the row's wording is locale-dependent (admin.locale
+    // — "+ Add ..." vs "+ ... toevoegen", see ProductForm.tsx), so a
+    // data-testid is the only selector that works regardless of the signed
+    // -in admin's locale.
+    const listboxId = await input.getAttribute("aria-controls");
+    await page.locator(`#${listboxId}`).getByTestId("combobox-quick-add").waitFor();
     await input.press("Enter");
   } else {
     await page.getByRole("option").filter({ hasText: name }).click();

@@ -128,6 +128,23 @@ describe("Combobox (server typeahead)", () => {
     expect(onChange).toHaveBeenCalledWith({ id: "9", name: "Dub" });
   });
 
+  it("exposes the quick-add option through a stable test id, not its (locale-dependent) text", async () => {
+    // ProductForm.tsx renders this row's text in Dutch for admin.locale !==
+    // "EN" (the schema default) — an e2e selector matching English wording
+    // breaks for every admin whose locale isn't EN. The test id must stay
+    // present regardless of what `labels.quickAdd` renders.
+    const user = userEvent.setup();
+    setup({ labels: { quickAdd: (q) => `+ "${q}" toevoegen` } });
+
+    const input = screen.getByRole("combobox", { name: /genre/i });
+    await user.click(input);
+    await user.type(input, "Dub");
+
+    expect(await screen.findByTestId("combobox-quick-add")).toHaveTextContent(
+      '+ "Dub" toevoegen',
+    );
+  });
+
   it("shows the selected option's name", () => {
     setup({ value: { id: "3", name: "House" } });
     expect(screen.getByRole("combobox", { name: /genre/i })).toHaveValue(
