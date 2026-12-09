@@ -6,6 +6,7 @@ import { apiSend } from "@/lib/api-client";
 import { useAsyncAction } from "@/lib/use-async-action";
 import type { ComboboxLabels, ComboboxOption } from "@/components/ui/Combobox";
 import { forceCapitals } from "@/lib/force-capitals";
+import { decideEnterMatch } from "@/lib/combobox-match";
 
 // Adds the two chip-only actions (reorder, remove) to Combobox's label set —
 // all still optional, so every existing caller keeps the current English
@@ -165,17 +166,13 @@ export function MultiCombobox({
           // Exact-match count is taken over all `items`, not just
           // `selectable` — a legacy case-variant duplicate (e.g. chip
           // "Mr. Fingers" already selected, "MR. FINGERS" still selectable
-          // from the same search) must still trip rule (d) (more than one
-          // exact match: do nothing, list stays open), not be treated as
-          // the sole selectable match and picked.
-          const matches = items.filter((o) => o.name.toLowerCase() === filter);
-          if (matches.length === 0) {
-            void quickAdd();
-          } else if (matches.length === 1 && !selectedIds.has(matches[0].id)) {
-            pick(matches[0]);
-          }
-          // matches.length > 1, or the single match is already a chip: do
-          // nothing, list stays open.
+          // from the same search) must still do nothing (more than one
+          // exact match: list stays open), not be treated as the sole
+          // selectable match and picked.
+          const decision = decideEnterMatch(filter, items, selectedIds);
+          if (decision.action === "create") void quickAdd();
+          else if (decision.action === "select") pick(decision.option);
+          // decision.action === "none": do nothing, list stays open.
         }
         break;
       case "Escape":

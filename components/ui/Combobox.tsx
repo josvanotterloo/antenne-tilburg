@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { apiSend } from "@/lib/api-client";
 import { useAsyncAction } from "@/lib/use-async-action";
+import { decideEnterMatch } from "@/lib/combobox-match";
 
 export interface ComboboxOption {
   id: string;
@@ -36,6 +37,9 @@ export interface ComboboxProps {
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
+// Combobox has no selection to check matches against (unlike MultiCombobox's
+// chips) — a stable empty set avoids allocating a new one every render.
+const NO_SELECTED_IDS: ReadonlySet<string> = new Set();
 
 // Single-select combobox with server-side typeahead: matches are fetched from
 // `endpoint` as the user types (debounced), quick-add creates a new entry via
@@ -149,10 +153,11 @@ export function Combobox({
           // No highlight: act on the typed text like "+ Add" would, but never
           // create a duplicate of an existing name.
           if (!allowCreate || filter.length === 0) return;
-          const exact = items.filter((o) => o.name.toLowerCase() === filter);
-          if (exact.length === 1) pick(exact[0]);
-          else if (exact.length === 0) void quickAdd();
-          // More than one exact match (case-variant duplicates): do nothing.
+          const decision = decideEnterMatch(filter, items, NO_SELECTED_IDS);
+          if (decision.action === "select") pick(decision.option);
+          else if (decision.action === "create") void quickAdd();
+          // decision.action === "none" (more than one exact match): do
+          // nothing, list stays open.
           return;
         }
         if (highlight < items.length) pick(items[highlight]);
