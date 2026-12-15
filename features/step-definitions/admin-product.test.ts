@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { loadFeature, describeFeature } from "@amiceli/vitest-cucumber";
 import { vi, expect } from "vitest";
+import { isWordStartMatch, rankOf } from "@/lib/word-start-search";
 
 vi.mock("@/lib/api-auth", () => ({
   requireAdmin: vi.fn().mockResolvedValue(null),
@@ -17,8 +18,11 @@ vi.mock("@/lib/db", () => {
     label: { id: "l1", name: "Zulema Records" },
     productType: { id: "t1", name: "LP" },
   };
-  const ARTISTS: Record<string, { id: string; name: string }> = {
-    a1: { id: "a1", name: "Vril" },
+  const ARTISTS: Record<string, { id: string; name: string; _count: { productArtists: number } }> = {
+    a1: { id: "a1", name: "Vril", _count: { productArtists: 0 } },
+    wj1: { id: "wj1", name: "JEFF MILLS", _count: { productArtists: 0 } },
+    wj2: { id: "wj2", name: "SURGEON & JEFF MILLS", _count: { productArtists: 0 } },
+    wj3: { id: "wj3", name: "DSJEFF", _count: { productArtists: 0 } },
   };
   const GENRES: Record<string, { id: string; name: string }> = {
     g1: { id: "g1", name: "Techno" },
@@ -44,6 +48,26 @@ vi.mock("@/lib/db", () => {
     }));
   }
   const db = {
+    // Backs the word-start search scenario's real GET /api/admin/artists
+    // route — a stand-in for the driver, not for the matching rule: it
+    // recovers the per-word LIKE fragments searchIdsByWordStart actually
+    // sent (each one is exactly "% <word>%") and filters/ranks with the
+    // same production functions lib/word-start-search.test.ts proves,
+    // rather than re-implementing matching by hand here.
+    $queryRaw: vi.fn(async (sql: { values: unknown[] }) => {
+      const words = sql.values
+        .filter((v): v is string => typeof v === "string" && /^% .+%$/.test(v))
+        .map((v) => v.slice(2, -1));
+      if (words.length === 0) return [];
+      const stripped = words.join("");
+      return Object.values(ARTISTS)
+        .filter((a) => isWordStartMatch(a.name, words, stripped))
+        .sort((a, b) => {
+          const diff = rankOf(a.name, stripped) - rankOf(b.name, stripped);
+          return diff !== 0 ? diff : a.name.localeCompare(b.name);
+        })
+        .map((a) => ({ id: a.id }));
+    }),
     artist: {
       findMany: vi.fn(
         async ({ where }: { where: { id: { in: string[] } } }) =>
@@ -54,7 +78,7 @@ vi.mock("@/lib/db", () => {
       findFirst: vi.fn(async () => null),
       create: vi.fn(async ({ data }: { data: { name: string; normalizedName: string } }) => {
         const id = `a${++seq}`;
-        const row = { id, name: data.name };
+        const row = { id, name: data.name, _count: { productArtists: 0 } };
         ARTISTS[id] = row;
         return row;
       }),
@@ -136,7 +160,7 @@ vi.mock("@/lib/stock", () => ({
 import { requireAdmin } from "@/lib/api-auth";
 import { POST } from "@/app/api/admin/products/route";
 import { POST as adjustProduct } from "@/app/api/admin/products/[id]/adjust/route";
-import { POST as createArtist } from "@/app/api/admin/artists/route";
+import { POST as createArtist, GET as searchArtists } from "@/app/api/admin/artists/route";
 import { GET } from "@/app/api/catalog/route";
 
 const feature = await loadFeature("features/admin-product.feature");
@@ -291,6 +315,28 @@ describeFeature(feature, ({ Scenario, BeforeEachScenario }) => {
         expect(body.products).toHaveLength(1);
         expect(body.products[0].artists).toEqual([{ id: newArtistId, name: "JEFF MILLS" }]);
         expect(body.products[0].catalogNumber).toBe("ZR-002");
+      });
+    },
+  );
+
+  Scenario(
+    "Searching Artiesten by a word-start fragment finds the right match, not a mid-word one",
+    ({ Given, When, Then }) => {
+      let names: string[] = [];
+
+      Given("an admin is logged in", async () => {
+        expect(await requireAdmin()).toBeNull();
+      });
+
+      When('they search Artiesten for "jeff"', async () => {
+        const res = await searchArtists(new Request("http://localhost/api/admin/artists?q=jeff"));
+        expect(res.status).toBe(200);
+        names = (await res.json()).map((a: { name: string }) => a.name);
+      });
+
+      Then('the results include "JEFF MILLS" and "SURGEON & JEFF MILLS" but not "DSJEFF"', () => {
+        expect(names).toEqual(expect.arrayContaining(["JEFF MILLS", "SURGEON & JEFF MILLS"]));
+        expect(names).not.toContain("DSJEFF");
       });
     },
   );
