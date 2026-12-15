@@ -185,7 +185,6 @@ describe("searchIdsByWordStart", () => {
       values: unknown[];
     };
     expect(arg.text).toContain('"Artist"');
-    expect(arg.text.toUpperCase()).toContain("MATERIALIZED");
     expect(arg.text.toUpperCase()).toMatch(/LIMIT \$\d+\s*$/);
     expect(arg.values).toContain(20);
     expect(arg.values).toContain("% jeff%");

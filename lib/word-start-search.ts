@@ -130,11 +130,24 @@ export function searchByWordStart<T extends { name: string }>(
 // has no letter/digit at all (callers must treat that as "blank query, show
 // the unfiltered default list", same as no q — never as "zero results";
 // see app/api/admin/artists/route.ts and .../labels/route.ts). Otherwise
-// computes the normalized name once per row (two MATERIALIZED CTEs — one
-// "folded" lower+accent-fold, one deriving both comparison forms from it),
-// then filters/orders/caps entirely in SQL: never materializes more than
-// `limit` ids through Prisma, same shape as lib/catalog.ts's
-// getCatalogPageBySearch.
+// filters/orders/caps entirely in SQL: never materializes more than `limit`
+// ids through Prisma, same shape as lib/catalog.ts's getCatalogPageBySearch.
+//
+// The two CTEs below ("folded", then "padded"/"stripped" derived from it)
+// are deliberately plain, not MATERIALIZED: an earlier version forced
+// materialization to compute the normalized name exactly once per row, but
+// that forces a full scan of every row *before* any filtering, which also
+// makes it impossible for the planner to ever use an index — measured
+// against a 40k+-row scratch table, that cost every query (not just worst-
+// case ones) ~300-500ms uniformly. A plain CTE lets the planner inline the
+// expression into the WHERE/ORDER BY and match it against the GIN trigram
+// expression indexes added by prisma/migrations/<word_start_search_trgm>
+// (same accent-fold/separator-collapse expression, literal-for-literal):
+// realistic queries (3+ letters) now run in 0-2ms; the pathological single-
+// letter worst case ("a", matching roughly half the table) is unchanged —
+// Postgres's planner falls back to a sequential scan for that one case on
+// its own once ANALYZE has run, so "compute once per row" simply isn't
+// worth its cost here, measured, not assumed.
 //
 // `table` is always one of our own two literal Prisma.sql fragments
 // (Prisma.sql`"Artist"` / Prisma.sql`"Label"`), written by us, never
@@ -162,10 +175,10 @@ export async function searchIdsByWordStart(
   const strippedPrefixPattern = escapeLikeWildcards(queryStripped) + "%";
 
   const rows = await db.$queryRaw<{ id: string }[]>(Prisma.sql`
-    WITH folded AS MATERIALIZED (
+    WITH folded AS (
       SELECT id, name, translate(lower(name), ${ACCENT_FROM}, ${ACCENT_TO}) AS f
       FROM ${table}
-    ), normalized AS MATERIALIZED (
+    ), normalized AS (
       SELECT id, name,
         (' ' || trim(regexp_replace(f, '[^[:alnum:]]+', ' ', 'g')) || ' ') AS padded,
         regexp_replace(f, '[^[:alnum:]]+', '', 'g') AS stripped
