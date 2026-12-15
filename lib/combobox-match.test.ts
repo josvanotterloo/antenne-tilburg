@@ -40,6 +40,17 @@ describe("decideEnterMatch", () => {
     });
   });
 
+  it("finds the exact match even when it is not first in items — matching scans the whole array, not just the top of a ranked list", () => {
+    const ranked = [
+      { id: "1", name: "Housemasters" },
+      { id: "2", name: "House" },
+    ];
+    expect(decideEnterMatch("house", ranked, new Set())).toEqual({
+      action: "select",
+      option: { id: "2", name: "House" },
+    });
+  });
+
   it("treats the filter as already normalized — matching is a plain equality check, not its own lowercasing of the filter", () => {
     // Only `name` is lowercased internally; a non-lowercased filter simply
     // won't match, same as any other wrong filter value would not.
