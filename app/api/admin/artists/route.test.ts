@@ -9,16 +9,28 @@ vi.mock("@/lib/db", () => ({
   db: { artist: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn() } },
 }));
 vi.mock("@/lib/artist-fuzzy-match", () => ({ findSimilarArtists: vi.fn() }));
+vi.mock("@/lib/word-start-search", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/word-start-search")>();
+  return { ...actual, searchIdsByWordStart: vi.fn() };
+});
 
 import { db } from "@/lib/db";
 import { GET, POST } from "@/app/api/admin/artists/route";
 import { findSimilarArtists } from "@/lib/artist-fuzzy-match";
+import { searchIdsByWordStart } from "@/lib/word-start-search";
 import { requireAdmin, requireAdminUserId } from "@/lib/api-auth";
 
+// Interface change (flagged per Test Contract): GET used to call
+// db.artist.findMany with a plain `name: { contains }` where clause for
+// every query, blank or not — it now only does that for a blank query
+// (including one of only separators); a real query is matched/ordered/
+// capped by searchIdsByWordStart (tested on its own in
+// lib/word-start-search.test.ts) and hydrated by id. These tests mock that
+// function rather than re-proving its matching rules here.
 describe("GET /api/admin/artists", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("maps the productArtists count to productCount, not products", async () => {
+  it("maps the productArtists count to productCount, not products, on a blank query", async () => {
     vi.mocked(db.artist.findMany).mockResolvedValue([
       { id: "a1", name: "Vril", _count: { productArtists: 12 } },
     ] as never);
@@ -31,14 +43,57 @@ describe("GET /api/admin/artists", () => {
         include: { _count: { select: { productArtists: true } } },
       }),
     );
+    expect(searchIdsByWordStart).not.toHaveBeenCalled();
   });
 
-  it("caps results at 20 and orders alphabetically", async () => {
+  it("caps results at 20 and orders alphabetically, on a blank query", async () => {
     vi.mocked(db.artist.findMany).mockResolvedValue([] as never);
     await GET(new Request("http://test/api"));
     expect(db.artist.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ orderBy: { name: "asc" }, take: 20 }),
     );
+  });
+
+  it("treats a query of only separators as blank, same as no q", async () => {
+    vi.mocked(db.artist.findMany).mockResolvedValue([] as never);
+    await GET(new Request("http://test/api?q=---"));
+    expect(searchIdsByWordStart).not.toHaveBeenCalled();
+    expect(db.artist.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { name: "asc" }, take: 20 }),
+    );
+  });
+
+  it("word-starts a real query, hydrating only the matched ids, in that (already-ranked) order", async () => {
+    vi.mocked(searchIdsByWordStart).mockResolvedValue(["a2", "a1"]);
+    vi.mocked(db.artist.findMany).mockResolvedValue([
+      { id: "a1", name: "Jeff Mills", _count: { productArtists: 3 } },
+      { id: "a2", name: "Surgeon & Jeff Mills", _count: { productArtists: 1 } },
+    ] as never);
+
+    const res = await GET(new Request("http://test/api?q=jeff"));
+
+    expect(searchIdsByWordStart).toHaveBeenCalledWith(expect.anything(), "jeff", 20);
+    expect(db.artist.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: ["a2", "a1"] } } }),
+    );
+    expect(await res.json()).toEqual([
+      { id: "a2", name: "Surgeon & Jeff Mills", productCount: 1 },
+      { id: "a1", name: "Jeff Mills", productCount: 3 },
+    ]);
+  });
+
+  it("returns an empty list without hydrating when no id matches", async () => {
+    vi.mocked(searchIdsByWordStart).mockResolvedValue([]);
+    const res = await GET(new Request("http://test/api?q=zzznomatch"));
+    expect(await res.json()).toEqual([]);
+    expect(db.artist.findMany).not.toHaveBeenCalled();
+  });
+
+  it("returns the 401 from requireAdmin without searching", async () => {
+    vi.mocked(requireAdmin).mockResolvedValue(new Response(null, { status: 401 }) as never);
+    const res = await GET(new Request("http://test/api?q=jeff"));
+    expect(res.status).toBe(401);
+    expect(searchIdsByWordStart).not.toHaveBeenCalled();
   });
 });
 
