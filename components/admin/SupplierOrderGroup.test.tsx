@@ -31,7 +31,6 @@ describe("SupplierOrderGroup", () => {
       <SupplierOrderGroup
         supplierName="Beta Distro"
         orderId="o1"
-        orderStatus="PENDING"
         sentAt={null}
         lines={[LINE]}
         locale="NL"
@@ -48,7 +47,6 @@ describe("SupplierOrderGroup", () => {
       <SupplierOrderGroup
         supplierName="Beta Distro"
         orderId="o1"
-        orderStatus="PENDING"
         sentAt={null}
         lines={[LINE]}
         locale="NL"
@@ -69,7 +67,6 @@ describe("SupplierOrderGroup", () => {
       <SupplierOrderGroup
         supplierName="Beta Distro"
         orderId="o1"
-        orderStatus="PENDING"
         sentAt={null}
         lines={[LINE]}
         locale="NL"
@@ -95,7 +92,6 @@ describe("SupplierOrderGroup", () => {
       <SupplierOrderGroup
         supplierName="Beta Distro"
         orderId="o1"
-        orderStatus="PARTIAL"
         sentAt="2026-08-01T09:00:00.000Z"
         lines={[LINE]}
         locale="NL"
@@ -109,7 +105,6 @@ describe("SupplierOrderGroup", () => {
       <SupplierOrderGroup
         supplierName="Beta Distro"
         orderId="o1"
-        orderStatus="PENDING"
         sentAt={null}
         lines={[LINE]}
         locale="EN"

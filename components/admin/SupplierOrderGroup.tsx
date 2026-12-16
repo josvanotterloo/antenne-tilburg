@@ -18,7 +18,6 @@ export function SupplierOrderGroup({
 }: {
   supplierName: string;
   orderId: string;
-  orderStatus: "PENDING" | "PARTIAL" | "RECEIVED";
   sentAt: string | null;
   lines: OrderLineRowData[];
   locale: AdminLocale;
