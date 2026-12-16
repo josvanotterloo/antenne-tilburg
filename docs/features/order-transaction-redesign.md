@@ -96,6 +96,19 @@ same session), so no data backfill was needed.
   product for a supplier whose order was already marked sent reopens/extends
   that same order without clearing `sentAt`.
 
+## Post-launch change: order status stays internal, dropped from the UI
+On investigation, `status` turned out to still drive real behaviour
+end-to-end (open-order scope above, the delete/edit/mark-sent guards, which
+orders the overview shows) — none of that changed. Only the one place that
+*showed* it changed: `OrderLineRow`'s colored "pending/partial/received"
+badge (via `lib/i18n/enum-labels.ts`'s now-deleted `supplyOrderStatusLabel`)
+is gone, replaced with a plain `{quantityReceived} / {quantityOrdered}`
+count — the column header (`orders.colStatus`, "Status") was renamed to
+`orders.colReceivedQty` ("Received"/"Ontvangen") to match. No schema,
+migration, or API change; `status` is read exactly as before everywhere
+else, including `SupplierOrderGroup`'s now-removed `orderStatus` prop,
+which was never actually read there.
+
 ## New/changed admin surfaces
 
 - **Catalog list "Order" button** (`components/admin/OrderButton.tsx`,
@@ -125,8 +138,10 @@ same session), so no data backfill was needed.
   one chronological table. Every row (`OrderLineRow`) shows artist/title/
   labelcode/label/format, an editable quantity input (`PATCH
   /api/admin/orders/lines/[id]`, blurs to save, floors at
-  `quantityReceived`), a derived status badge (pending/partial/received),
-  and — unless already fully received — a "Mark received" control that
+  `quantityReceived`), a plain received/ordered count (e.g. "2 / 5" — no
+  status label; see "Post-launch change: order status stays internal,
+  dropped from the UI" below), and — unless already fully received — a
+  "Mark received" control that
   reveals a quantity input defaulting to the remaining amount, confirming
   via `PATCH /api/admin/orders/lines/[id]/receive`; if the auto-print
   toggle is on, this immediately opens `GET /api/admin/label/[productId]`
