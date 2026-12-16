@@ -123,7 +123,7 @@
   "orders.colQty": "Aantal",
   "orders.colAdded": "Toegevoegd",
   "orders.colReceivedQty": "Ontvangen",
-  "orders.colReceive": "Ontvangen",
+  "orders.colActions": "Acties",
   "orders.qtyOrderedFor": "Bestelde hoeveelheid voor",
   "orders.qtyReceivedFor": "Ontvangen hoeveelheid voor",
   "orders.qtyErrorMin": "Aantal moet een geheel getal zijn van minstens",

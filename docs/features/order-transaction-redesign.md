@@ -104,10 +104,15 @@ orders the overview shows) — none of that changed. Only the one place that
 badge (via `lib/i18n/enum-labels.ts`'s now-deleted `supplyOrderStatusLabel`)
 is gone, replaced with a plain `{quantityReceived} / {quantityOrdered}`
 count — the column header (`orders.colStatus`, "Status") was renamed to
-`orders.colReceivedQty` ("Received"/"Ontvangen") to match. No schema,
-migration, or API change; `status` is read exactly as before everywhere
-else, including `SupplierOrderGroup`'s now-removed `orderStatus` prop,
-which was never actually read there.
+`orders.colReceivedQty` ("Received"/"Ontvangen") to match. That briefly left
+two columns both headed "Ontvangen" in Dutch (the new numbers column and the
+pre-existing actions column, `orders.colReceive`) — fixed by repurposing the
+actions column's header to a visually-hidden (`sr-only`) `orders.colActions`
+("Actions"/"Acties"), same `t()` i18n style as every other header; the
+numbers column keeps "Ontvangen"/"Received". No schema, migration, or API
+change; `status` is read exactly as before everywhere else, including
+`SupplierOrderGroup`'s now-removed `orderStatus` prop, which was never
+actually read there.
 
 ## New/changed admin surfaces
 

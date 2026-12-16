@@ -33,4 +33,18 @@ describe("OrderLinesTable", () => {
     render(<OrderLinesTable lines={[LINE]} locale="EN" />);
     expect(screen.getByRole("columnheader", { name: /artist/i })).toBeInTheDocument();
   });
+
+  // Regression for the received-numbers column and the (visually hidden)
+  // actions column both having been named "Ontvangen"/"Receive" at one
+  // point — this table's header is shared by all three orders-overview
+  // tabs (by supplier, by date, flat), so proving it once here covers all
+  // three, per the component's own "shared nine-column header" comment.
+  it.each(["NL", "EN"] as const)(
+    "gives every column header a unique accessible name (%s)",
+    (locale) => {
+      render(<OrderLinesTable lines={[LINE]} locale={locale} />);
+      const names = screen.getAllByRole("columnheader").map((th) => th.textContent);
+      expect(new Set(names).size).toBe(names.length);
+    },
+  );
 });

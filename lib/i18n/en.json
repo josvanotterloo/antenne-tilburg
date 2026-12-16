@@ -123,7 +123,7 @@
   "orders.colQty": "Qty",
   "orders.colAdded": "Added",
   "orders.colReceivedQty": "Received",
-  "orders.colReceive": "Receive",
+  "orders.colActions": "Actions",
   "orders.qtyOrderedFor": "Quantity ordered for",
   "orders.qtyReceivedFor": "Quantity received for",
   "orders.qtyErrorMin": "Quantity must be a whole number of at least",

@@ -26,7 +26,7 @@ export function OrderLinesTable({
             <th className="px-3 py-2 font-medium">{t("orders.colQty", locale)}</th>
             <th className="px-3 py-2 font-medium">{t("orders.colAdded", locale)}</th>
             <th className="px-3 py-2 font-medium">{t("orders.colReceivedQty", locale)}</th>
-            <th className="px-3 py-2 font-medium">{t("orders.colReceive", locale)}</th>
+            <th className="sr-only">{t("orders.colActions", locale)}</th>
           </tr>
         </thead>
         <tbody>
