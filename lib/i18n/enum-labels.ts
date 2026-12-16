@@ -3,7 +3,6 @@ import type {
   Condition,
   PostStatus,
   StockTransactionType,
-  SupplyOrderStatus,
   SubscriberStatus,
 } from "@prisma/client";
 
@@ -44,19 +43,6 @@ export function stockTransactionTypeLabel(
   locale: AdminLocale,
 ): string {
   return pick(STOCK_TRANSACTION_TYPE_LABELS, value, locale);
-}
-
-const SUPPLY_ORDER_STATUS_LABELS: Record<SupplyOrderStatus, { nl: string; en: string }> = {
-  PENDING: { nl: "in behandeling", en: "pending" },
-  PARTIAL: { nl: "deels ontvangen", en: "partial" },
-  RECEIVED: { nl: "ontvangen", en: "received" },
-};
-
-export function supplyOrderStatusLabel(
-  value: SupplyOrderStatus,
-  locale: AdminLocale,
-): string {
-  return pick(SUPPLY_ORDER_STATUS_LABELS, value, locale);
 }
 
 const SUBSCRIBER_STATUS_LABELS: Record<SubscriberStatus, { nl: string; en: string }> = {

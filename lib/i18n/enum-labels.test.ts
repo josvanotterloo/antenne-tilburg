@@ -3,7 +3,6 @@ import {
   conditionLabel,
   postStatusLabel,
   stockTransactionTypeLabel,
-  supplyOrderStatusLabel,
   subscriberStatusLabel,
 } from "./enum-labels";
 
@@ -33,17 +32,6 @@ describe("stockTransactionTypeLabel", () => {
     expect(stockTransactionTypeLabel("IN", "EN")).toBe("In");
     expect(stockTransactionTypeLabel("OUT", "EN")).toBe("Out");
     expect(stockTransactionTypeLabel("ADJUSTMENT", "EN")).toBe("Adjustment");
-  });
-});
-
-describe("supplyOrderStatusLabel", () => {
-  it("matches OrderLineRow's existing lowercase English wording and its Dutch equivalent", () => {
-    expect(supplyOrderStatusLabel("PENDING", "EN")).toBe("pending");
-    expect(supplyOrderStatusLabel("PARTIAL", "EN")).toBe("partial");
-    expect(supplyOrderStatusLabel("RECEIVED", "EN")).toBe("received");
-    expect(supplyOrderStatusLabel("PENDING", "NL")).toBe("in behandeling");
-    expect(supplyOrderStatusLabel("PARTIAL", "NL")).toBe("deels ontvangen");
-    expect(supplyOrderStatusLabel("RECEIVED", "NL")).toBe("ontvangen");
   });
 });
 
