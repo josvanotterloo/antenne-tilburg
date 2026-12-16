@@ -41,17 +41,17 @@ beforeEach(() => {
 });
 
 describe("OrderLineRow", () => {
-  it("shows pending status and a 'Markeer als ontvangen' action for an unreceived line", () => {
+  it("shows the received/ordered count and a 'Markeer als ontvangen' action for an unreceived line", () => {
     renderRow();
-    expect(screen.getByText(/in behandeling/i)).toBeInTheDocument();
+    expect(screen.getByText("0 / 5")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /markeer als ontvangen/i }),
     ).toBeInTheDocument();
   });
 
-  it("shows partial status for a partly-received line", () => {
+  it("shows the received/ordered count for a partly-received line", () => {
     renderRow({ ...LINE, quantityReceived: 2 });
-    expect(screen.getByText(/deels ontvangen/i)).toBeInTheDocument();
+    expect(screen.getByText("2 / 5")).toBeInTheDocument();
   });
 
   it("does not show a 'Markeer als ontvangen' button for a fully received line", () => {
@@ -273,7 +273,7 @@ describe("OrderLineRow", () => {
     expect(screen.queryByText(/aantal moet een geheel getal zijn/i)).not.toBeInTheDocument();
   });
 
-  it("renders the English column status text and buttons when locale is EN", () => {
+  it("renders the English column text and buttons when locale is EN", () => {
     render(
       <table>
         <tbody>
@@ -281,7 +281,7 @@ describe("OrderLineRow", () => {
         </tbody>
       </table>,
     );
-    expect(screen.getByText(/pending/i)).toBeInTheDocument();
+    expect(screen.getByText("0 / 5")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /mark received/i })).toBeInTheDocument();
   });
 });

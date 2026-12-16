@@ -122,7 +122,7 @@
   "orders.colFormat": "Format",
   "orders.colQty": "Qty",
   "orders.colAdded": "Added",
-  "orders.colStatus": "Status",
+  "orders.colReceivedQty": "Received",
   "orders.colReceive": "Receive",
   "orders.qtyOrderedFor": "Quantity ordered for",
   "orders.qtyReceivedFor": "Quantity received for",
