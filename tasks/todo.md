@@ -197,20 +197,35 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       reference-entity work), then optionally enable `allowCreate` for
       Supplier. Only if DJ DMDN wants inline supplier create.
 - [ ] **`glob`/`minimatch` Dependabot findings (medium), not fixed — need an
-      `overrides` entry, declined for now (2026-12-05).** `glob@13.0.7`
-      (GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c) is capped below the
-      14.0.6 fix by `@sentry/bundler-plugins`'s own declared `^13.0.6`
-      range. `minimatch@10.2.6` (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249)
-      is capped below the 11.0.8 fix by `@stryker-mutator/core`'s `~10.2.4`
-      and `@ts-morph/common`'s `^10.0.1` ranges. Both are major-version
-      bumps for the affected package, reachable only via `overrides`, and
-      both are build-time-only in every path that reaches them (Sentry's
-      webpack sourcemap-upload plugin at `next build` time; Stryker/
-      ts-morph/typescript-eslint at dev/test time) — never executed by the
-      running `next start` server. Below the `npm-audit` CI gate's
-      `high`/`critical` threshold either way. Revisit when
-      `@sentry/bundler-plugins` or `@stryker-mutator/core`/`ts-morph` raise
-      their own caps to allow glob 14 / minimatch 11 without an override.
+      `overrides` entry, declined for now (2026-12-05, re-verified
+      2026-12-18).** `glob@13.0.7` (GHSA-c6wh-w8c3-cv3g,
+      GHSA-qxr8-q827-836c; CVE-2026-144291, CVE-2026-137196) is capped
+      below the 14.0.6 fix by `@sentry/bundler-plugins`'s own declared
+      `^13.0.6` range. `minimatch@10.2.6` (GHSA-c859-jr93-m5j4,
+      GHSA-g3hv-75wg-m249; CVE-2026-140006, CVE-2026-118764 — fixed at
+      11.0.8 and 11.0.1 respectively) is capped below those fixes by
+      `@stryker-mutator/core`'s `~10.2.4` and `@ts-morph/common`'s
+      `^10.0.1` ranges. Both are major-version bumps for the affected
+      package, reachable only via `overrides`, and both are
+      build-time-only in every path that reaches them (Sentry's webpack
+      sourcemap-upload plugin at `next build` time; Stryker/ts-morph/
+      typescript-eslint at dev/test time) — never executed by the running
+      `next start` server. Below the `npm-audit` CI gate's
+      `high`/`critical` threshold either way.
+      **2026-12-18 retry:** `npm update @sentry/nextjs
+      @stryker-mutator/core @stryker-mutator/vitest-runner
+      @amiceli/vitest-cucumber eslint-config-next typescript-eslint`
+      (their latest versions within each package's existing `^range`, no
+      `package.json` change) bumped `@sentry/nextjs` 10.70.0→10.78.2 and
+      `typescript-eslint` 8.72.1→8.76.0 — which did pull a fixed
+      `minimatch@11.0.18` into *its own* subtree — but left `glob@13.0.7`
+      (via `@sentry/bundler-plugins`) and `minimatch@10.2.6` (via
+      `@stryker-mutator/core` and `@ts-morph/common`) unchanged; their
+      latest non-major releases still declare the same capped ranges.
+      Reverted (`git checkout -- package-lock.json`) since the advisories
+      weren't actually resolved. Revisit when `@sentry/bundler-plugins`,
+      `@stryker-mutator/core`, or `@ts-morph/common` raise their own caps
+      to allow glob 14 / minimatch 11 without an override.
 - [ ] **`.github/workflows/ci.yml`'s `ci` and `e2e-smoke` jobs duplicate
       their Postgres service block, `Enable pg_trgm`, and `Apply
       migrations` steps byte-for-byte** (flagged by `/code-review` on
