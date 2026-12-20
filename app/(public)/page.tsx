@@ -44,9 +44,9 @@ export default async function HomePage() {
           carries its own word-cloud texture, so the page's separate
           genre-static overlay (used only here) was removed rather than
           doubled up. */}
-      <section className="relative -mx-4 overflow-hidden border-b border-hairline px-4 pb-14 pt-6">
-        <div className="relative mx-auto flex max-w-2xl flex-col items-center space-y-4 text-center">
-          <div className="w-full max-w-[668px] bg-black">
+      <section className="relative -mx-4 overflow-hidden border-b border-hairline px-4 pb-14 pt-2">
+        <div className="relative mx-auto flex max-w-2xl flex-col items-center text-center">
+          <div className="mb-6 w-full max-w-[668px] bg-black">
             <Image
               src="/hero-banner.jpg"
               alt="Antenne Recordshop Tilburg — techno & electronic music"
@@ -57,29 +57,31 @@ export default async function HomePage() {
               className="block h-auto w-full"
             />
           </div>
-          <h1 className="text-balance text-4xl font-bold leading-[0.95] tracking-tight text-ink sm:text-5xl">
-            Antenne Recordshop
-          </h1>
-          <p className="font-mono text-xs uppercase tracking-[0.08em] text-signal">
-            Electronic music · vinyl &amp; tape · Tilburg
-          </p>
-          <p className="max-w-prose text-pretty leading-relaxed text-ink-muted">
-            New releases, a deep second-hand section and independent Discogs
-            stock — inside Sam-Sam vintage, run by DJ&nbsp;DMDN.
-          </p>
-          <div className="flex flex-wrap justify-center gap-3 pt-1">
-            <Link
-              href="/stock"
-              className="border border-ink bg-ink px-5 py-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-canvas transition-colors duration-150 ease-out hover:border-signal hover:bg-signal"
-            >
-              Browse new arrivals
-            </Link>
-            <Link
-              href="/visit"
-              className="border border-hairline px-5 py-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink transition-colors duration-150 ease-out hover:border-signal hover:text-signal"
-            >
-              Plan your visit
-            </Link>
+          <div className="space-y-4">
+            <h1 className="text-balance text-4xl font-bold leading-[0.95] tracking-tight text-ink sm:text-5xl">
+              Antenne Recordshop
+            </h1>
+            <p className="font-mono text-xs uppercase tracking-[0.08em] text-signal">
+              Electronic music · vinyl &amp; tape · Tilburg
+            </p>
+            <p className="max-w-prose text-pretty leading-relaxed text-ink-muted">
+              New releases, a deep second-hand section and independent Discogs
+              stock — inside Sam-Sam vintage, run by DJ&nbsp;DMDN.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-1">
+              <Link
+                href="/stock"
+                className="border border-ink bg-ink px-5 py-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-canvas transition-colors duration-150 ease-out hover:border-signal hover:bg-signal"
+              >
+                Browse new arrivals
+              </Link>
+              <Link
+                href="/visit"
+                className="border border-hairline px-5 py-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-ink transition-colors duration-150 ease-out hover:border-signal hover:text-signal"
+              >
+                Plan your visit
+              </Link>
+            </div>
           </div>
         </div>
       </section>

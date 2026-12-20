@@ -20,7 +20,18 @@ of the 100 latest arrivals, a blog teaser, and a visit panel.
   hero column (banner, heading, tagline, intro, CTAs) is centred (`mx-auto
   flex flex-col items-center text-center`, buttons row `justify-center`);
   the intro paragraph keeps its own `max-w-prose` so it doesn't stretch
-  edge-to-edge under the wider banner.
+  edge-to-edge under the wider banner. The section's own top padding is
+  trimmed (`pt-2`, was `pt-6`) to cut the empty gap above the banner, and
+  the banner carries its own `mb-6` below it (text block below uses its own
+  nested `space-y-4`) so there's a bit more breathing room before the
+  heading than the uniform rhythm used to give it.
+  - **Verified not upscaled at any viewport**: measured the rendered
+    `[data-testid="hero-banner"]` element directly (Playwright
+    `boundingBox()` vs `naturalWidth`/`naturalHeight`) rather than trusting
+    the CSS alone — at 1440px and wider the banner renders at exactly
+    668×300 (its native size, 1:1); narrower than that it shrinks
+    proportionally (468px at a 500px viewport, 358px at 390px); it never
+    exceeds 668px.
   - **Display width is capped at the image's own native 668px, not the
     ~1000px originally asked for.** Upscaling a 668px source past its own
     resolution would blur it, so the ask was to flag this rather than
