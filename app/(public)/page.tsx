@@ -32,18 +32,21 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
-      {/* Hero — bg-black matches the banner JPG's own dominant background
-          colour (sampled: pure black is its single most common pixel,
-          ~18% of the image) so the image's edges don't read as a box
-          against the lighter #0A0B0D page canvas. Scoped to the image's own
-          box, not the whole section — colouring the full section created a
-          seam against the header above and "Just In" below. The banner
-          carries its own word-cloud texture now, so the page's separate
+      {/* Hero — centred column. bg-black on the image's own wrapper matches
+          the banner JPG's dominant background colour (sampled: pure black
+          is its single most common pixel, ~18% of the image) so its edges
+          don't read as a box against the lighter #0A0B0D page canvas;
+          scoped to the image's own box, not the whole section — colouring
+          the full section created a seam against the header above and
+          "Just In" below. Capped at the image's native 668px width, not the
+          1000px originally asked for: upscaling past native resolution
+          would blur it (see docs/features/public-home.md). The banner
+          carries its own word-cloud texture, so the page's separate
           genre-static overlay (used only here) was removed rather than
           doubled up. */}
       <section className="relative -mx-4 overflow-hidden border-b border-hairline px-4 pb-14 pt-6">
-        <div className="relative max-w-2xl space-y-4">
-          <div className="w-full max-w-[400px] bg-black">
+        <div className="relative mx-auto flex max-w-2xl flex-col items-center space-y-4 text-center">
+          <div className="w-full max-w-[668px] bg-black">
             <Image
               src="/hero-banner.jpg"
               alt="Antenne Recordshop Tilburg — techno & electronic music"
@@ -64,7 +67,7 @@ export default async function HomePage() {
             New releases, a deep second-hand section and independent Discogs
             stock — inside Sam-Sam vintage, run by DJ&nbsp;DMDN.
           </p>
-          <div className="flex flex-wrap gap-3 pt-1">
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
             <Link
               href="/stock"
               className="border border-ink bg-ink px-5 py-2 font-mono text-xs font-medium uppercase tracking-[0.06em] text-canvas transition-colors duration-150 ease-out hover:border-signal hover:bg-signal"

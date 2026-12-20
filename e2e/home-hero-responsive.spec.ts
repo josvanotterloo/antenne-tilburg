@@ -9,12 +9,24 @@ const VIEWPORTS = [
 ];
 
 for (const { label, width, height } of VIEWPORTS) {
-  test(`hero banner renders on the home page at ${label}`, async ({ page }) => {
+  test(`hero banner fits the viewport with no horizontal overflow at ${label}`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
 
     const banner = page.getByTestId("hero-banner");
     await expect(banner).toBeVisible();
+
+    const box = await banner.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeLessThanOrEqual(width);
+
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 
     await page.screenshot({
       path: `test-results/hero-responsive/${label}.png`,
@@ -22,23 +34,3 @@ for (const { label, width, height } of VIEWPORTS) {
     });
   });
 }
-
-test("at the 390px viewport, the hero banner fits the viewport and the page has no horizontal overflow", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-
-  const banner = page.getByTestId("hero-banner");
-  await expect(banner).toBeVisible();
-
-  const box = await banner.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.width).toBeLessThanOrEqual(390);
-
-  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-});
