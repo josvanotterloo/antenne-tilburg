@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -15,17 +16,6 @@ export const metadata: Metadata = {
     "Antenne Recordshop — electronic-music vinyl and tape in Tilburg, inside Sam-Sam vintage. New releases, a deep second-hand section, independent Discogs stock, and the latest arrivals.",
 };
 
-// The genre-static field — the heritage motif, a faint field of broadcast static
-// behind the wordmark (DESIGN.md §5). Texture only, aria-hidden.
-const GENRE_STATIC = [
-  "techno", "house", "electro", "ambient", "dub", "jungle", "electronics",
-  "experimental", "breakbeat", "drone", "acid", "idm", "minimal", "electro",
-  "downtempo", "dubstep", "industrial", "noise", "leftfield", "deep house",
-  "drum & bass", "library", "soundtrack", "disco", "boogie", "funk", "soul",
-  "jazz", "krautrock", "cosmic", "hardcore", "gabber", "trance", "garage",
-  "grime", "footwork", "synthpop", "coldwave", "ebm", "avant garde",
-];
-
 export default async function HomePage() {
   const [products, allPosts, hours] = await Promise.all([
     getLatestProducts(5, true),
@@ -42,17 +32,28 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
-      {/* Hero */}
+      {/* Hero — bg-black matches the banner JPG's own dominant background
+          colour (sampled: pure black is its single most common pixel,
+          ~18% of the image) so the image's edges don't read as a box
+          against the lighter #0A0B0D page canvas. Scoped to the image's own
+          box, not the whole section — colouring the full section created a
+          seam against the header above and "Just In" below. The banner
+          carries its own word-cloud texture now, so the page's separate
+          genre-static overlay (used only here) was removed rather than
+          doubled up. */}
       <section className="relative -mx-4 overflow-hidden border-b border-hairline px-4 pb-14 pt-6">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-40 select-none overflow-hidden opacity-[0.13] [mask-image:linear-gradient(to_bottom,#000_0%,transparent_100%)]"
-        >
-          <p className="break-words font-mono text-sm leading-snug tracking-tight text-ink">
-            {GENRE_STATIC.concat(GENRE_STATIC).join("  ·  ")}
-          </p>
-        </div>
         <div className="relative max-w-2xl space-y-4">
+          <div className="w-full max-w-[400px] bg-black">
+            <Image
+              src="/hero-banner.jpg"
+              alt="Antenne Recordshop Tilburg — techno & electronic music"
+              width={668}
+              height={300}
+              priority
+              data-testid="hero-banner"
+              className="block h-auto w-full"
+            />
+          </div>
           <h1 className="text-balance text-4xl font-bold leading-[0.95] tracking-tight text-ink sm:text-5xl">
             Antenne Recordshop
           </h1>

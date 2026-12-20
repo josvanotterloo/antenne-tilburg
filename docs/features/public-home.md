@@ -10,9 +10,37 @@ of the 100 latest arrivals, a blog teaser, and a visit panel.
 ## What's in place
 - **`lib/catalog.ts` → `getLatestProducts(limit = 100)`:** newest-first, in-stock only,
   with the shared catalog include. Tested.
-- **Hero:** the genre-static motif (a faint, mask-faded field of genre words behind the
-  "Antenne Recordshop" wordmark — texture, `aria-hidden`), a signal tagline, intro, and
-  Browse-stock / Plan-your-visit CTAs.
+- **Hero:** the `public/hero-banner.jpg` colour banner above the heading
+  (`next/image`, `src="/hero-banner.jpg"`, `data-testid="hero-banner"`,
+  668×300 intrinsic, capped at 400px display width, `priority`, no filter —
+  unlike the header's `public/logo.png` mark (`docs/features/header-logo.md`),
+  this is a different, full-colour source image (downloaded from
+  `antenne-tilburg.nl/graphs/Antenne_Tilburg_logo.jpg`, the old site's own
+  home-page banner) and renders with its own colours untouched), a signal
+  tagline, intro, and Browse-stock / Plan-your-visit CTAs.
+  - 668px native width is under the ~800px a 400px display width needs for a
+    crisp 2x/retina render — confirmed soft-but-acceptable on inspection, not
+    pixelated; no higher-res source was available at the same URL.
+  - **The separate genre-static text field (below) was removed from this
+    page only**, because the banner already carries its own baked-in
+    word-cloud texture — rendering both stacked them into a cluttered
+    double texture (confirmed, then fixed, in-browser). See DESIGN.md's
+    "Genre-Static Field" entry for the current status of that motif.
+  - **The banner's own near-black background was a visible box** against
+    the page's `#0A0B0D` canvas at first. Sampled with `sharp` (raw pixel
+    read, not a visual guess): the image's single most common pixel is
+    pure `(0, 0, 0)` (~18% of all pixels), but it's JPEG-noisy, not a flat
+    fill — corner/edge patches range roughly 0–50 per channel, with a
+    faint blue-ish cast from the compressed word-cloud texture bleeding
+    into the "background." Fix: a wrapper `<div>` sized to exactly the
+    image's own box (`w-full max-w-[400px] bg-black`, image `className="block
+    h-auto w-full"` inside it) gets `bg-black`, so the edge disappears
+    into a flat black that then blends into the canvas — scoped tightly to
+    the image's footprint, not the whole hero `<section>`: an earlier
+    attempt at colouring the *whole section* created a new, worse seam
+    against the header above and "Just In" below, which is why it's scoped
+    this narrowly. No `mask-image` gradient was needed on top of this —
+    checked at high zoom in-browser, no residual edge visible.
 - **Just In:** the 100 latest arrivals (`createdAt` desc, **no pagination**, per the
   brief) in a two-column list, each row linking to `/stock/[id]` with a "New" badge for
   in-window arrivals and an "All stock →" link. Empty-state when the catalogue is bare.
@@ -23,13 +51,20 @@ of the 100 latest arrivals, a blog teaser, and a visit panel.
 - The Just In "New" badge still uses the 30-day `isJustIn` window; the *section* is the
   100-latest list. Two different signals, deliberately (the home section is recency; the
   badge is "arrived recently").
-- The genre-static field is static (mask-faded), honouring DESIGN.md's motif without a
-  motion dependency; it's `aria-hidden` texture, never essential content.
 
 ## Tests & verification
-- **7 tests** (242 total green): `getLatestProducts` (in-stock, newest-first, limit +
-  default); home renders Just In linking to products, requests 100, teases blog posts
-  linking to each, links to stock/blog/visit, and survives an empty catalogue. `tsc` +
-  lint clean.
-- **Live:** hero, Just In grid with prices + New badges, blog teaser and visit panel all
-  render on the black canvas; the static reads as texture behind the wordmark.
+- **`app/(public)/page.test.tsx`** (13 tests): `getLatestProducts` (in-stock,
+  newest-first, limit + default); home renders the hero banner, Just In
+  linking to products, requests 100, teases blog posts linking to each, links
+  to stock/blog/visit, and survives an empty catalogue. `tsc` + lint clean.
+- **`e2e/home-hero-responsive.spec.ts`** (Playwright, locale-independent —
+  selects `[data-testid="hero-banner"]`, never visible copy): real screenshots
+  at 390×844, 360×740 and 768×1024 (tablet), plus an assertion at 390px that
+  the banner is visible, its rendered width is ≤ the viewport width, and
+  `document.documentElement.scrollWidth <= clientWidth` (no horizontal
+  overflow). Runs alongside the existing `e2e/admin-add-product.spec.ts` in
+  the same `e2e-smoke` CI job — no config changes needed, `playwright.config.ts`'s
+  `testDir: "./e2e"` already picks up every spec there.
+- **Live:** hero banner, Just In grid with prices + New badges, blog teaser and visit
+  panel all render on the black canvas; checked at desktop, 390px and 768px widths
+  in-browser, no visible background box and no horizontal overflow.

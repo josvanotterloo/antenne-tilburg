@@ -258,12 +258,17 @@ reach for `box-shadow` to separate two black surfaces, add a hairline instead.
   left-aligned. No hamburger-into-white-drawer; the overlay stays on Canvas.
 
 ### The Genre-Static Field (signature)
-The home hero carries the heritage motif: a dense, low-contrast field of genre words
-(techno, dub, electro, breakbeat, drone, jungle…) set in mono at Ink Muted on Canvas,
-tightly packed as broadcast static, with the "Antenne" antenna wordmark centered over
-it. On capable devices it drifts almost imperceptibly (a few px over many seconds);
-under `prefers-reduced-motion` it is completely static. It is texture, not content —
-never place essential information only in the static field.
+The heritage motif: a dense, low-contrast field of genre words (techno, dub, electro,
+breakbeat, drone, jungle…) set in mono at Ink Muted on Canvas, tightly packed as
+broadcast static. On capable devices it drifts almost imperceptibly (a few px over many
+seconds); under `prefers-reduced-motion` it is completely static. It is texture, not
+content — never place essential information only in the static field.
+
+As of the hero-banner change (`docs/features/public-home.md`), the home hero no longer
+renders this as a separate DOM text field — the banner JPG now above the heading
+carries its own baked-in word-cloud texture, so the two were no longer doubled up. The
+motif itself isn't retired: a future page could still render the live text-field
+version described above where no competing texture already carries it.
 
 ### The Stock Table (signature)
 The catalog voice made literal, inherited from the old site: a monospace table —

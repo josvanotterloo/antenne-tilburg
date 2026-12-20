@@ -6,6 +6,12 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
+vi.mock("next/image", () => ({
+  default: (props: Record<string, unknown>) => {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img {...props} alt={props.alt as string} />;
+  },
+}));
 vi.mock("@/lib/catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/catalog")>();
   return { ...actual, getLatestProducts: vi.fn() };
@@ -74,6 +80,13 @@ beforeEach(() => {
 });
 
 describe("home page", () => {
+  it("shows the Antenne colour banner above the hero heading", async () => {
+    render(await HomePage());
+    const banner = screen.getByTestId("hero-banner");
+    expect(banner).toHaveAttribute("src", "/hero-banner.jpg");
+    expect(banner).toHaveAccessibleName(/antenne recordshop tilburg/i);
+  });
+
   it("shows the Just In arrivals linking to each product", async () => {
     render(await HomePage());
     const link = screen.getByRole("link", { name: /Torus/ });
