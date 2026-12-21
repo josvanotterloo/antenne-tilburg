@@ -10,8 +10,12 @@ const NAV = [
   { href: "/visit", label: "Visit" },
 ];
 
-function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+// Exported for its own unit tests (exact/sub-path/Home/trailing-slash).
+// Sub-path match is bounded by a "/" so "/blogpost" doesn't light up the
+// "/blog" item — a bare startsWith would have let that slip through.
+export function isActive(pathname: string, href: string) {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function SiteHeader() {
@@ -38,7 +42,16 @@ export function SiteHeader() {
                 aria-current={active ? "page" : undefined}
                 className={
                   active
-                    ? "border-b border-signal pb-1 text-ink"
+                    ? // #D1574F: a muted brick-red, not a token in DESIGN.md's
+                      // palette (the One Signal Rule keeps Signal as the only
+                      // hue) — added here on explicit request for a second,
+                      // distinct "you are here" colour. Contrast on Canvas
+                      // (#0A0B0D) is ~4.86:1, clearing the 4.5:1 floor with a
+                      // margin similar to Signal's own (~5.1:1). Underline
+                      // kept (recoloured to match, was Signal) rather than
+                      // dropped: a non-colour position cue in addition to
+                      // aria-current, for low-vision/colour-blind users.
+                      "border-b border-[#D1574F] pb-1 text-[#D1574F]"
                     : "pb-1 text-ink-muted transition-colors duration-150 ease-out hover:text-ink"
                 }
               >
