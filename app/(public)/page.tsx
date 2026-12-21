@@ -44,7 +44,7 @@ export default async function HomePage() {
           carries its own word-cloud texture, so the page's separate
           genre-static overlay (used only here) was removed rather than
           doubled up. */}
-      <section className="relative -mx-4 overflow-hidden border-b border-hairline px-4 pb-14 pt-2">
+      <section className="relative -mx-4 overflow-hidden border-b border-hairline px-4 pb-14 pt-0 sm:pt-2">
         <div className="relative mx-auto flex max-w-2xl flex-col items-center text-center">
           <div className="mb-6 w-full max-w-[668px] bg-black">
             <Image
