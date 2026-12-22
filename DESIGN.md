@@ -166,6 +166,20 @@ delete it.
 vibrancy comes from blog post photography placed into the black. Never tint a
 surface, badge, or heading "to add warmth."
 
+**The Red Exception (header nav only).** One deliberate, named carve-out from the
+One Signal Rule above: the current item in the **public header nav** (`components/
+layout/SiteHeader.tsx`) is shown in `#D1574F`, a muted brick-red — not Signal —
+with a matching underline and `aria-current="page"`. Contrast on Canvas (`#0A0B0D`)
+is ≈4.86:1, clearing the 4.5:1 floor. Chosen because it matches the old site's own
+red "you are here" nav cue — a piece of inherited brand memory, not a design
+whim. Full rationale and the contrast calculation live in
+`docs/features/header-nav-active-state.md`.
+This is scoped to that one nav only — the Stock nav (`docs/features/stock-nav.md`)
+and the admin top nav still use the Signal underline exactly as the Navigation
+rule below describes, unchanged. **Do not** generalise this red into a second
+accent elsewhere, and do not "fix" the header nav back to Signal on sight — both
+would undo an explicit decision, not a stray inconsistency.
+
 ## 3. Typography
 
 **Display Font:** Space Grotesk (with `ui-sans-serif, system-ui` fallback)
@@ -254,6 +268,9 @@ reach for `box-shadow` to separate two black surfaces, add a hairline instead.
 ### Navigation
 - **Style:** mono UPPERCASE labels, tracking 0.04em, Ink Muted at rest. Hover → Ink.
   Active route → Ink with a 1px Signal underline (offset below the label).
+  **Exception:** the public header nav uses red, not Signal, for its active item —
+  see "The Red Exception (header nav only)" under §2 Colors. Every other nav
+  (Stock nav, admin top nav) follows this rule as written.
 - **Mobile:** collapses to a full-screen black overlay; nav links stack large, mono,
   left-aligned. No hamburger-into-white-drawer; the overlay stays on Canvas.
 
@@ -269,6 +286,21 @@ renders this as a separate DOM text field — the banner JPG now above the headi
 carries its own baked-in word-cloud texture, so the two were no longer doubled up. The
 motif itself isn't retired: a future page could still render the live text-field
 version described above where no competing texture already carries it.
+
+### The Home Hero Banner (signature)
+The home hero shows the original colour banner JPG (`public/hero-banner.jpg`,
+inherited from the old site) exactly as sourced — **no filter, no blend mode, no
+invert**. This is the opposite treatment from the header's own logo mark
+(`components/layout/SiteHeader.tsx`'s `invert mix-blend-screen`, see
+`docs/features/header-logo.md`): that logo is black art on a white source file
+that needs inverting to read on Canvas; the hero banner is already a full-colour
+image meant to be seen as-is, so touching it would misrepresent the source. Its
+own near-black background is matched by giving its wrapper `<div>` (not the whole
+hero `<section>`) a flat `bg-black` sampled from the banner's own dominant pixel
+colour, so the image's hard rectangular edge disappears into the page instead of
+reading as a box. Full measurements (native size, sampled RGB values, why the
+background match is scoped to the image's own footprint and not the section) are
+in `docs/features/public-home.md`.
 
 ### The Stock Table (signature)
 The catalog voice made literal, inherited from the old site: a monospace table —
