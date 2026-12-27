@@ -60,6 +60,10 @@ interface JustAdded {
 // id of the Artists field (set on MultiCombobox below) — shared with the
 // post-save focus call so the two can't drift apart under a rename.
 const ARTISTS_FIELD_ID = "artists";
+// Lists active suppliers only for new choices (docs/features/supplier-active-status.md).
+// A module-level constant, not an inline literal, so its reference stays
+// stable across renders — see Combobox.tsx's extraParamsKey comment.
+const SUPPLIER_EXTRA_PARAMS = { activeOnly: "1" };
 
 // A brand-new, untouched create form's field values. Single source of truth
 // for both the form's initial state and what a create-mode save resets back
@@ -349,6 +353,7 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
           id="supplier"
           label={supplierFieldLabel}
           endpoint="/api/admin/suppliers"
+          extraParams={SUPPLIER_EXTRA_PARAMS}
           value={supplier}
           onChange={(option) => {
             setSupplier(option);

@@ -203,6 +203,10 @@ model Supplier {
   id           String        @id @default(cuid())
   name         String        @unique
   contact      String?
+  // Default true: every existing, imported, and newly created supplier
+  // starts active. Nothing is switched off automatically — see
+  // docs/features/supplier-active-status.md.
+  active       Boolean       @default(true)
   supplyOrders SupplyOrder[]
   products     Product[]
   labels       Label[]

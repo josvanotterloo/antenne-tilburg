@@ -67,6 +67,7 @@ model Supplier {
   id           String        @id @default(cuid())
   name         String        @unique
   contact      String?
+  active       Boolean       @default(true)
   supplyOrders SupplyOrder[]
 }
 
@@ -156,7 +157,9 @@ Flagged per this repo's Test Contract and approved before implementation:
   (2026-12-27):** the `contact` field (and the Bestellingen/order-count
   column) is hidden from this list and from the create/edit form by
   decision — the column, its data, and `parseSupplierInput`'s handling of
-  it all stay; see `docs/features/order-transaction-redesign.md`.
+  it all stay; see `docs/features/order-transaction-redesign.md`. **Update
+  (2026-12-27):** suppliers can be marked Actief/Niet actief — see
+  `docs/features/supplier-active-status.md`.
 - **Supply orders** (`/admin/catalog/orders`): list, create, detail, edit,
   receive. PATCH/DELETE on an order are guarded to `status === "PENDING"`
   (checked *before* parsing the request body, so a non-PENDING order 409s

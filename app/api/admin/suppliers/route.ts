@@ -9,12 +9,21 @@ const SEARCH_LIMIT = 20;
 
 // ?q= typeahead — same contract as lib/reference-crud.ts's GET, so the
 // existing Combobox component works against this route unmodified.
+// ?activeOnly=1 is opt-in — the default stays unfiltered, so every other
+// caller (the Suppliers list's own filtering, the delete-count check, etc.)
+// keeps seeing inactive suppliers too. The product and label pickers are
+// the only callers that pass it (see docs/features/supplier-active-status.md).
 export async function GET(req: Request) {
   const denied = await requireAdmin();
   if (denied) return denied;
-  const q = new URL(req.url).searchParams.get("q")?.trim() ?? "";
+  const { searchParams } = new URL(req.url);
+  const q = searchParams.get("q")?.trim() ?? "";
+  const activeOnly = searchParams.get("activeOnly") === "1";
   const suppliers = await db.supplier.findMany({
-    where: q ? { name: { contains: q, mode: "insensitive" } } : undefined,
+    where: {
+      ...(q ? { name: { contains: q, mode: "insensitive" } } : undefined),
+      ...(activeOnly ? { active: true } : undefined),
+    },
     orderBy: { name: "asc" },
     take: SEARCH_LIMIT,
   });

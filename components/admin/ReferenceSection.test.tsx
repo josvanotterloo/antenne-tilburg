@@ -525,5 +525,74 @@ describe("ReferenceSection", () => {
       const supplierInput = screen.getByRole("combobox", { name: "Supplier" });
       expect(supplierInput).toHaveAttribute("placeholder", "Select supplier");
     });
+
+    it("lists active suppliers only (?activeOnly=1) when searching for a new supplier", async () => {
+      const user = userEvent.setup();
+      fetchMock = mockFetch();
+      render(
+        <ReferenceSection
+          title="Labels"
+          addPlaceholder="Label toevoegen"
+          countSingular="label"
+          endpoint="/api/admin/labels"
+          initialItems={[]}
+          initialTotal={0}
+          supplierEndpoint="/api/admin/suppliers"
+          locale="NL"
+        />,
+      );
+      await user.click(screen.getByRole("combobox", { name: "Leverancier" }));
+
+      await waitFor(() => {
+        const supplierCall = fetchMock.mock.calls.find(([url]) =>
+          String(url).startsWith("/api/admin/suppliers"),
+        );
+        expect(supplierCall).toBeDefined();
+        const params = new URL(String(supplierCall![0]), "http://test").searchParams;
+        expect(params.get("activeOnly")).toBe("1");
+      });
+    });
+
+    // The picker must still show a label's current supplier even once that
+    // supplier has gone inactive, and saving must not clear or change it —
+    // it's never re-fetched through the (now active-only) search endpoint,
+    // only set directly from the label's own data (see startEdit above).
+    it("still shows and saves an existing label's inactive supplier unchanged", async () => {
+      const user = userEvent.setup();
+      fetchMock = mockFetch();
+      render(
+        <ReferenceSection
+          title="Labels"
+          addPlaceholder="Label toevoegen"
+          countSingular="label"
+          endpoint="/api/admin/labels"
+          initialItems={[
+            { id: "l1", name: "Dormant Label", productCount: 0, supplierId: "s-inactive", supplierName: "Ghost Distro" },
+          ]}
+          initialTotal={1}
+          supplierEndpoint="/api/admin/suppliers"
+          locale="NL"
+        />,
+      );
+
+      await user.click(screen.getByRole("button", { name: /^bewerken$/i }));
+      // Two "Leverancier" comboboxes exist while editing: the always-present
+      // new-item one (empty) and the edit row's (prefilled) — the edit row's
+      // is the one that renders only once editingId is set.
+      const supplierCombos = screen.getAllByRole("combobox", { name: "Leverancier" });
+      expect(supplierCombos.some((el) => (el as HTMLInputElement).value === "Ghost Distro")).toBe(
+        true,
+      );
+
+      await user.click(screen.getByRole("button", { name: /^opslaan$/i }));
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/labels/l1",
+        expect.objectContaining({
+          method: "PATCH",
+          body: JSON.stringify({ name: "Dormant Label", supplierId: "s-inactive" }),
+        }),
+      );
+    });
   });
 });

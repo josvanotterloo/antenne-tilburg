@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n/t";
 export interface SupplierFormValues {
   id: string;
   name: string;
+  active: boolean;
 }
 
 export function SupplierForm({
@@ -24,6 +25,10 @@ export function SupplierForm({
   const router = useRouter();
   const { pending: saving, error, run } = useAsyncAction();
   const [name, setName] = useState(supplier?.name ?? "");
+  // A new supplier defaults to active (matches the schema's own default) —
+  // this form always sends `active` explicitly either way, unlike contact,
+  // which the admin UI never shows and so never sends at all.
+  const [active, setActive] = useState(supplier?.active ?? true);
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -31,7 +36,7 @@ export function SupplierForm({
       await apiSend(supplier ? `/api/admin/suppliers/${supplier.id}` : "/api/admin/suppliers", {
         method: supplier ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, active }),
       });
       router.push("/admin/catalog/suppliers");
       router.refresh();
@@ -49,6 +54,15 @@ export function SupplierForm({
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
         />
       </Field>
+
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={active}
+          onChange={(e) => setActive(e.target.checked)}
+        />
+        {t("suppliers.active", locale)}
+      </label>
 
       {error && (
         <p role="alert" className="text-sm text-red-400">

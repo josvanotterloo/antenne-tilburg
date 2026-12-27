@@ -21,7 +21,10 @@ export default async function EditSupplierPage({
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight">{t("suppliers.editTitle", locale)}</h1>
-      <SupplierForm locale={locale} supplier={{ id: supplier.id, name: supplier.name }} />
+      <SupplierForm
+        locale={locale}
+        supplier={{ id: supplier.id, name: supplier.name, active: supplier.active }}
+      />
     </div>
   );
 }

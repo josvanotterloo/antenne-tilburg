@@ -34,6 +34,10 @@ export interface ComboboxProps {
   // meaningfully created from just a name (e.g. Product).
   allowCreate?: boolean;
   labels?: ComboboxLabels;
+  // Extra static query params sent on every search request (e.g.
+  // `{ activeOnly: "1" }` for the supplier pickers) — merged alongside `q`,
+  // never replacing it. Absent/empty: identical to today's plain `?q=`.
+  extraParams?: Record<string, string>;
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -53,6 +57,7 @@ export function Combobox({
   required,
   allowCreate = true,
   labels,
+  extraParams,
 }: ComboboxProps) {
   const listboxId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -72,6 +77,12 @@ export function Combobox({
   // by the Enter handler, never rendered, so a ref (not state) is correct.
   const searchPending = useRef(false);
 
+  // Stringified so a caller passing a fresh object literal each render
+  // (e.g. `extraParams={{ activeOnly: "1" }}`) doesn't retrigger the search
+  // effect below on every parent re-render — only an actual value change
+  // should reset the debounce.
+  const extraParamsKey = JSON.stringify(extraParams ?? {});
+
   // Server-side typeahead: while open, any query change (including the initial
   // empty query on focus) fetches matches after a debounce.
   useEffect(() => {
@@ -80,9 +91,8 @@ export function Combobox({
     searchPending.current = true;
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(
-          `${endpoint}?q=${encodeURIComponent(query.trim())}`,
-        );
+        const params = new URLSearchParams({ q: query.trim(), ...extraParams });
+        const res = await fetch(`${endpoint}?${params.toString()}`);
         if (!res.ok) throw new Error();
         const matches = (await res.json()) as ComboboxOption[];
         if (seq === searchSeq.current) {
@@ -100,7 +110,8 @@ export function Combobox({
       }
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [open, query, endpoint, labels?.searchError]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- extraParamsKey stands in for extraParams, see above
+  }, [open, query, endpoint, labels?.searchError, extraParamsKey]);
 
   const hasExact = items.some((o) => o.name.toLowerCase() === filter);
   const showQuickAdd = allowCreate && filter.length > 0 && !hasExact;

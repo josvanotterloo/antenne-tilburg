@@ -27,4 +27,29 @@ describe("parseSupplierInput", () => {
     expect(parseSupplierInput({ name: "   " }).ok).toBe(false);
     expect(parseSupplierInput({}).ok).toBe(false);
   });
+
+  it("accepts an explicit active flag, true or false", () => {
+    expect(parseSupplierInput({ name: "X", active: true })).toEqual({
+      ok: true,
+      data: { name: "X", active: true },
+    });
+    expect(parseSupplierInput({ name: "X", active: false })).toEqual({
+      ok: true,
+      data: { name: "X", active: false },
+    });
+  });
+
+  // Same reasoning as the contact test above: an absent active key must not
+  // become true or false, so a PATCH that doesn't send it leaves the column
+  // unchanged (see app/api/admin/suppliers/suppliers.test.ts's route-level
+  // proof).
+  it("omits active entirely when the key is absent, instead of defaulting it", () => {
+    const result = parseSupplierInput({ name: "X" });
+    expect(result.ok && "active" in result.data).toBe(false);
+  });
+
+  it("rejects a non-boolean active value", () => {
+    const result = parseSupplierInput({ name: "X", active: "yes" });
+    expect(result).toEqual({ ok: false, error: "active must be a boolean" });
+  });
 });

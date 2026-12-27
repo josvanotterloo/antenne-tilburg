@@ -71,6 +71,19 @@ describe("Combobox (server typeahead)", () => {
     expect(requestedQueries(fetchMock)).toContain("");
   });
 
+  it("sends extraParams alongside q on every search request", async () => {
+    const user = userEvent.setup();
+    setup({ extraParams: { activeOnly: "1" } });
+
+    await user.click(screen.getByRole("combobox", { name: /genre/i }));
+    await screen.findByRole("option", { name: "Ambient" });
+
+    const [url] = fetchMock.mock.calls[0];
+    const params = new URL(String(url), "http://test").searchParams;
+    expect(params.get("activeOnly")).toBe("1");
+    expect(params.get("q")).toBe("");
+  });
+
   it("searches the server as the user types, debounced", async () => {
     // Fake timers: under real wall-clock timing, a slow/contended run can
     // let an intermediate keystroke's debounce window elapse before the

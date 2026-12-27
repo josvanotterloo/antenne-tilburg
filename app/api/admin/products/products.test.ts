@@ -35,6 +35,7 @@ import { applyStockTransaction } from "@/lib/stock";
 import {
   DANGLING_PRODUCT_REFERENCE_ERROR,
   DANGLING_SUPPLIER_REFERENCE_ERROR,
+  INACTIVE_SUPPLIER_REFERENCE_ERROR,
 } from "@/lib/product-errors";
 
 const product = db.product as unknown as {
@@ -307,11 +308,22 @@ describe("POST /api/admin/products", () => {
     expect(product.create).not.toHaveBeenCalled();
   });
 
-  it("creates the product when supplierId resolves to a real supplier", async () => {
-    supplier.findUnique.mockResolvedValue({ id: "s1", name: "Beta Distro" });
+  it("creates the product when supplierId resolves to a real, active supplier", async () => {
+    supplier.findUnique.mockResolvedValue({ id: "s1", name: "Beta Distro", active: true });
     product.create.mockResolvedValue(ROW);
     const res = await POST(jsonReq("POST", { ...validBody, supplierId: "s1" }));
     expect(res.status).toBe(201);
+  });
+
+  it("returns 400 with INACTIVE_SUPPLIER_REFERENCE_ERROR when the supplier is inactive", async () => {
+    // Every supplierId on a create is a new assignment — there's no prior
+    // product to already have it — so this check never has an "unchanged"
+    // exception the way the PATCH route's does.
+    supplier.findUnique.mockResolvedValue({ id: "s1", name: "Beta Distro", active: false });
+    const res = await POST(jsonReq("POST", { ...validBody, supplierId: "s1" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: INACTIVE_SUPPLIER_REFERENCE_ERROR });
+    expect(product.create).not.toHaveBeenCalled();
   });
 
   it("links the Various Artists entity (creating it if absent) and stores contents in capitals", async () => {
@@ -490,6 +502,69 @@ describe("PATCH /api/admin/products/[id]", () => {
     );
     expect(res.status).toBe(500);
     expect((await res.json()).error).toMatch(/Ambiguous Various Artists entity/);
+    expect(product.update).not.toHaveBeenCalled();
+  });
+
+  // The picker must still show a product's current supplier even once
+  // that supplier has gone inactive, and saving must not clear or change
+  // it — docs/features/supplier-active-status.md. Re-sending the same
+  // (inactive) supplierId must succeed without even resolving it, since
+  // nothing about the assignment is changing.
+  it("keeps an unchanged supplier even if it's now inactive, without checking its active flag", async () => {
+    product.findUnique.mockResolvedValue({ supplierId: "s1" });
+    product.update.mockResolvedValue(ROW);
+    const res = await PATCH(
+      jsonReq("PATCH", { ...validBody, supplierId: "s1" }),
+      ctx("p1"),
+    );
+    expect(res.status).toBe(200);
+    expect(supplier.findUnique).not.toHaveBeenCalled();
+    expect(product.update).toHaveBeenCalled();
+  });
+
+  it("returns 400 with INACTIVE_SUPPLIER_REFERENCE_ERROR when newly assigning an inactive supplier", async () => {
+    product.findUnique.mockResolvedValue({ supplierId: null });
+    supplier.findUnique.mockResolvedValue({ id: "s2", name: "Gamma", active: false });
+    const res = await PATCH(
+      jsonReq("PATCH", { ...validBody, supplierId: "s2" }),
+      ctx("p1"),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: INACTIVE_SUPPLIER_REFERENCE_ERROR });
+    expect(product.update).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 with DANGLING_SUPPLIER_REFERENCE_ERROR when newly assigning a supplier that no longer exists", async () => {
+    product.findUnique.mockResolvedValue({ supplierId: null });
+    supplier.findUnique.mockResolvedValue(null);
+    const res = await PATCH(
+      jsonReq("PATCH", { ...validBody, supplierId: "s-missing" }),
+      ctx("p1"),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: DANGLING_SUPPLIER_REFERENCE_ERROR });
+    expect(product.update).not.toHaveBeenCalled();
+  });
+
+  it("creates the link when changing to a different, active supplier", async () => {
+    product.findUnique.mockResolvedValue({ supplierId: "s1" });
+    supplier.findUnique.mockResolvedValue({ id: "s2", name: "Gamma", active: true });
+    product.update.mockResolvedValue(ROW);
+    const res = await PATCH(
+      jsonReq("PATCH", { ...validBody, supplierId: "s2" }),
+      ctx("p1"),
+    );
+    expect(res.status).toBe(200);
+    expect(product.update).toHaveBeenCalled();
+  });
+
+  it("returns 404 when the product no longer exists and the request changes its supplier", async () => {
+    product.findUnique.mockResolvedValue(null);
+    const res = await PATCH(
+      jsonReq("PATCH", { ...validBody, supplierId: "s1" }),
+      ctx("gone"),
+    );
+    expect(res.status).toBe(404);
     expect(product.update).not.toHaveBeenCalled();
   });
 });

@@ -43,6 +43,26 @@ describe("GET /api/admin/suppliers", () => {
       }),
     );
   });
+
+  it("stays unfiltered by active status by default", async () => {
+    supplier.findMany.mockResolvedValue([]);
+    await GET(req("GET", "http://t/api/admin/suppliers"));
+    expect(supplier.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: {} }),
+    );
+  });
+
+  // The product and label supplier pickers opt in with this — see
+  // docs/features/supplier-active-status.md.
+  it("filters to active-only when ?activeOnly=1 is passed", async () => {
+    supplier.findMany.mockResolvedValue([]);
+    await GET(req("GET", "http://t/api/admin/suppliers?q=kala&activeOnly=1"));
+    expect(supplier.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { name: { contains: "kala", mode: "insensitive" }, active: true },
+      }),
+    );
+  });
 });
 
 describe("POST /api/admin/suppliers", () => {
@@ -96,6 +116,32 @@ describe("PATCH /api/admin/suppliers/[id]", () => {
       data: { name: "Y" },
     });
     expect(await res.json()).toMatchObject({ contact: "ask Jules" });
+  });
+
+  // Same proof as the contact test above, for the new active flag — see
+  // lib/supplier-input.ts and docs/features/supplier-active-status.md.
+  it("leaves an existing active flag unchanged when the request omits it", async () => {
+    supplier.update.mockResolvedValue({ id: "s1", name: "Y", active: false });
+    const res = await PATCH(req("PATCH", "http://t/x", { name: "Y" }), ctx("s1"));
+    expect(res.status).toBe(200);
+    expect(supplier.update).toHaveBeenCalledWith({
+      where: { id: "s1" },
+      data: { name: "Y" },
+    });
+    expect(await res.json()).toMatchObject({ active: false });
+  });
+
+  it("toggles active when the request sends it explicitly", async () => {
+    supplier.update.mockResolvedValue({ id: "s1", name: "Y", active: false });
+    const res = await PATCH(
+      req("PATCH", "http://t/x", { name: "Y", active: false }),
+      ctx("s1"),
+    );
+    expect(res.status).toBe(200);
+    expect(supplier.update).toHaveBeenCalledWith({
+      where: { id: "s1" },
+      data: { name: "Y", active: false },
+    });
   });
 });
 

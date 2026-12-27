@@ -3,9 +3,14 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { NOT_FOUND, prismaErrorResponse } from "@/lib/prisma-error";
+import {
+  DANGLING_SUPPLIER_REFERENCE_ERROR,
+  INACTIVE_SUPPLIER_REFERENCE_ERROR,
+} from "@/lib/product-errors";
 import { parseProductInput, toProductData } from "@/lib/product-input";
 import { resolveProductArtists } from "@/lib/resolve-artists";
 import { resolveGenres } from "@/lib/resolve-genres";
+import { resolveSupplier } from "@/lib/resolve-supplier";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -56,6 +61,36 @@ export async function PATCH(req: Request, ctx: RouteContext) {
       { error: "Selected genre no longer exists" },
       { status: 400 },
     );
+  }
+
+  // Only check an inactive/dangling supplier when supplierId is actually
+  // *changing* — an already-inactive supplier an existing product keeps
+  // must stay unchanged (docs/features/supplier-active-status.md). A
+  // supplier-less PATCH (parsed.data.supplierId null) skips this block
+  // entirely, so no extra lookup happens on the vast majority of edits.
+  if (parsed.data.supplierId) {
+    const current = await db.product.findUnique({
+      where: { id },
+      select: { supplierId: true },
+    });
+    if (!current) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    if (current.supplierId !== parsed.data.supplierId) {
+      const supplier = await resolveSupplier(db.supplier, parsed.data.supplierId);
+      if (!supplier) {
+        return NextResponse.json(
+          { error: DANGLING_SUPPLIER_REFERENCE_ERROR },
+          { status: 400 },
+        );
+      }
+      if (!supplier.active) {
+        return NextResponse.json(
+          { error: INACTIVE_SUPPLIER_REFERENCE_ERROR },
+          { status: 400 },
+        );
+      }
+    }
   }
 
   try {

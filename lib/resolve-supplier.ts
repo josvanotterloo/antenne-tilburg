@@ -6,12 +6,14 @@
 // callers skip it entirely for a supplier-less create.
 
 export interface SupplierDelegate {
-  findUnique(args: { where: { id: string } }): Promise<{ id: string; name: string } | null>;
+  findUnique(
+    args: { where: { id: string } },
+  ): Promise<{ id: string; name: string; active: boolean } | null>;
 }
 
 export function resolveSupplier(
   delegate: SupplierDelegate,
   supplierId: string,
-): Promise<{ id: string; name: string } | null> {
+): Promise<{ id: string; name: string; active: boolean } | null> {
   return delegate.findUnique({ where: { id: supplierId } });
 }

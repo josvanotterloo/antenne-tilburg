@@ -21,6 +21,13 @@ export interface ReferenceItem {
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
+// Both supplier pickers below (new-row create, edit-row) list active
+// suppliers only for new choices — an already-linked inactive supplier is
+// never fetched through this endpoint, only set directly from the item's
+// own data (see startEdit), so it still shows and saves unchanged. A
+// module-level constant, not an inline literal, so its reference stays
+// stable across renders. See docs/features/supplier-active-status.md.
+const SUPPLIER_EXTRA_PARAMS = { activeOnly: "1" };
 
 export function ReferenceSection({
   title,
@@ -287,6 +294,7 @@ export function ReferenceSection({
             <Combobox
               label={supplierFieldLabel}
               endpoint={supplierEndpoint}
+              extraParams={SUPPLIER_EXTRA_PARAMS}
               value={newSupplier}
               onChange={setNewSupplier}
               allowCreate={false}
@@ -349,6 +357,7 @@ export function ReferenceSection({
                       <Combobox
                         label={supplierFieldLabel}
                         endpoint={supplierEndpoint}
+                        extraParams={SUPPLIER_EXTRA_PARAMS}
                         value={editSupplier}
                         onChange={setEditSupplier}
                         allowCreate={false}

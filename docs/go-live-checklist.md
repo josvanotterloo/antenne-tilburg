@@ -45,6 +45,11 @@ numbering in `docs/qa/` (see `go-live-persistence-note.md`, now outdated).
       `tasks/lessons.md`, 2026-12-05), so confirm that's actually what
       ran if seeding was set up any other way.
 - [ ] Legacy migration against the production database.
+- [ ] Apply the `add_supplier_active` migration
+      (`ALTER TABLE "Supplier" ADD COLUMN "active" BOOLEAN NOT NULL DEFAULT
+      true;` — see `docs/features/supplier-active-status.md`) to the
+      production database. Applied so far only to the scratch databases;
+      Jos applies this one himself.
 - [ ] Post-import verification (never apply on the strength of this
       checklist alone): right after the legacy import, run
       `scripts/uppercase-names.ts` as a **read-only dry run** (no

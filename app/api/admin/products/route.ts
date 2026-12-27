@@ -7,6 +7,7 @@ import { prismaErrorResponse } from "@/lib/prisma-error";
 import {
   DANGLING_PRODUCT_REFERENCE_ERROR,
   DANGLING_SUPPLIER_REFERENCE_ERROR,
+  INACTIVE_SUPPLIER_REFERENCE_ERROR,
 } from "@/lib/product-errors";
 import { parseProductInput, toProductData } from "@/lib/product-input";
 import { resolveProductArtists } from "@/lib/resolve-artists";
@@ -85,6 +86,15 @@ export async function POST(req: Request) {
       if (!supplier) {
         return NextResponse.json(
           { error: DANGLING_SUPPLIER_REFERENCE_ERROR },
+          { status: 400 },
+        );
+      }
+      // Every supplierId on a create is a *new* assignment (there's no prior
+      // product to already have it) — so, unlike the update route, this
+      // check isn't conditional on a change.
+      if (!supplier.active) {
+        return NextResponse.json(
+          { error: INACTIVE_SUPPLIER_REFERENCE_ERROR },
           { status: 400 },
         );
       }

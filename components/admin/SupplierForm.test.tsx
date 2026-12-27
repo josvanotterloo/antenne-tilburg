@@ -48,7 +48,7 @@ describe("SupplierForm", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<SupplierForm locale="NL" supplier={{ id: "s1", name: "X" }} />);
+    render(<SupplierForm locale="NL" supplier={{ id: "s1", name: "X", active: true }} />);
     expect(screen.getByRole("button", { name: "Wijzigingen opslaan" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Wijzigingen opslaan" }));
 
@@ -58,5 +58,39 @@ describe("SupplierForm", () => {
         expect.objectContaining({ method: "PATCH" }),
       ),
     );
+  });
+
+  describe("active checkbox", () => {
+    it("defaults to checked (active) for a new supplier", () => {
+      render(<SupplierForm locale="NL" />);
+      expect(screen.getByRole("checkbox", { name: "Actief" })).toBeChecked();
+    });
+
+    it("reflects an inactive existing supplier as unchecked", () => {
+      render(<SupplierForm locale="NL" supplier={{ id: "s1", name: "X", active: false }} />);
+      expect(screen.getByRole("checkbox", { name: "Actief" })).not.toBeChecked();
+    });
+
+    it("sends the current checkbox state as `active` on submit", async () => {
+      const user = userEvent.setup();
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<SupplierForm locale="NL" supplier={{ id: "s1", name: "X", active: true }} />);
+      await user.click(screen.getByRole("checkbox", { name: "Actief" }));
+      await user.click(screen.getByRole("button", { name: "Wijzigingen opslaan" }));
+
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/admin/suppliers/s1",
+          expect.objectContaining({ body: JSON.stringify({ name: "X", active: false }) }),
+        ),
+      );
+    });
+
+    it("renders the English 'Active' label when locale is EN", () => {
+      render(<SupplierForm locale="EN" />);
+      expect(screen.getByRole("checkbox", { name: "Active" })).toBeInTheDocument();
+    });
   });
 });
