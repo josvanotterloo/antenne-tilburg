@@ -22,7 +22,6 @@ vi.mock("@/lib/catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/catalog")>();
   return { ...actual, getCatalogPage: vi.fn() };
 });
-vi.mock("@/lib/open-order-lookup", () => ({ getOpenOrderProductIds: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
     artist: { findUnique: vi.fn() },
@@ -37,7 +36,6 @@ vi.mock("@/lib/auth", () => ({
 
 import AdminCatalogPage from "@/app/admin/catalog/page";
 import { getCatalogPage } from "@/lib/catalog";
-import { getOpenOrderProductIds } from "@/lib/open-order-lookup";
 import { db } from "@/lib/db";
 
 const DAY = 86_400_000;
@@ -72,7 +70,6 @@ beforeEach(() => {
     page: 2,
     pageCount: 3,
   });
-  vi.mocked(getOpenOrderProductIds).mockResolvedValue(new Set());
 });
 
 describe("/admin/catalog", () => {
@@ -201,31 +198,23 @@ describe("/admin/catalog", () => {
     expect(screen.queryByRole("link", { name: /label afdrukken/i })).toBeNull();
   });
 
-  it("shows a disabled Order button with a tooltip when the product has no supplier", async () => {
+  // The quick-add "Bestellen"/"Order" button is hidden by decision — once
+  // Bestellingen's own admin page has no nav entry, there would be no way
+  // to receive or manage an order it starts. OrderButton, the quick-add
+  // route, and the open-order lookup all stay in the codebase, just unused
+  // here. See docs/features/order-transaction-redesign.md.
+  it("no longer renders an Order/Bestellen button", async () => {
     vi.mocked(getCatalogPage).mockResolvedValue({
-      products: [{ ...PRODUCT, supplierId: null }] as never,
+      products: [PRODUCT] as never,
       total: 1,
       page: 1,
       pageCount: 1,
     });
     const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
     render(ui);
-    const button = screen.getByRole("button", { name: /bestellen/i });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("title", "Geen leverancier gekoppeld");
-  });
-
-  it("shows a disabled 'Ordered' button when the product is already in an open order", async () => {
-    vi.mocked(getCatalogPage).mockResolvedValue({
-      products: [{ ...PRODUCT, supplierId: "s1" }] as never,
-      total: 1,
-      page: 1,
-      pageCount: 1,
-    });
-    vi.mocked(getOpenOrderProductIds).mockResolvedValue(new Set(["p1"]));
-    const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
-    render(ui);
-    expect(screen.getByRole("button", { name: /besteld/i })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: /bestellen|besteld|^order$|^ordered$/i }),
+    ).not.toBeInTheDocument();
   });
 
   describe("reference-entity product filters", () => {

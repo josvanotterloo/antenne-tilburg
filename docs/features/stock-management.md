@@ -152,7 +152,11 @@ Flagged per this repo's Test Contract and approved before implementation:
   count) when the supplier has any `SupplyOrder`, any status — mirrors the
   existing `lib/reference-crud.ts` guard pattern used for Label/Genre/
   ProductType, bespoke rather than reused since `Supplier` carries an extra
-  `contact` field and guards on a different relation.
+  `contact` field and guards on a different relation. **Update
+  (2026-12-27):** the `contact` field (and the Bestellingen/order-count
+  column) is hidden from this list and from the create/edit form by
+  decision — the column, its data, and `parseSupplierInput`'s handling of
+  it all stay; see `docs/features/order-transaction-redesign.md`.
 - **Supply orders** (`/admin/catalog/orders`): list, create, detail, edit,
   receive. PATCH/DELETE on an order are guarded to `status === "PENDING"`
   (checked *before* parsing the request body, so a non-PENDING order 409s

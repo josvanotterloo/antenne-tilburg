@@ -11,6 +11,19 @@ Design spec: `docs/superpowers/specs/2026-08-06-order-transaction-redesign-desig
 Implementation plan (21 tasks, executed via subagent-driven development,
 each with an independent task review): `docs/superpowers/plans/2026-08-06-order-transaction-redesign.md`.
 
+**Update (2026-12-27):** Bestellingen/Orders is hidden from the admin by
+decision — not removed. The `/admin/catalog/orders` sub-nav link, the
+Suppliers list's Contact and Bestellingen/order-count columns, and the
+catalog list's "Bestellen"/"Order" quick-add button are all gone from the
+UI. The `/admin/catalog/orders` page, every `/api/admin/orders/*` route,
+`lib/order-overview.ts`, `lib/supply-order-quick-add.ts`,
+`lib/open-order-lookup.ts`, and the `Supplier`/`SupplyOrder`/
+`SupplyOrderLine`/`StockTransaction` data model are all untouched and
+still reachable by URL — no schema change, no deleted rows. The quick-add
+button was hidden alongside the page, not left running on its own: without
+the Bestellingen page there would be no way to receive, edit, or cancel an
+order it starts.
+
 ## Summary
 DJ DMDN places supply orders externally (phone/email); the admin system only
 tracks what was ordered and what arrived. The old admin UI — a manual

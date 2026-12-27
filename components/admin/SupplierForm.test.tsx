@@ -14,15 +14,22 @@ describe("SupplierForm", () => {
   it("renders Dutch field labels and the Dutch create button by default", () => {
     render(<SupplierForm locale="NL" />);
     expect(screen.getByRole("textbox", { name: "Naam" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Contact (optioneel)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Leverancier aanmaken" })).toBeInTheDocument();
   });
 
   it("renders English field labels and button when locale is EN", () => {
     render(<SupplierForm locale="EN" />);
     expect(screen.getByRole("textbox", { name: "Name" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Contact (optional)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create supplier" })).toBeInTheDocument();
+  });
+
+  // Contact field hidden by decision (the Supplier.contact column and its
+  // API handling stay) — see docs/features/order-transaction-redesign.md.
+  it("no longer has a Contact field", () => {
+    render(<SupplierForm locale="NL" />);
+    expect(
+      screen.queryByRole("textbox", { name: /contact/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("submits and returns to the supplier list", async () => {
@@ -41,7 +48,7 @@ describe("SupplierForm", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<SupplierForm locale="NL" supplier={{ id: "s1", name: "X", contact: "ask Jules" }} />);
+    render(<SupplierForm locale="NL" supplier={{ id: "s1", name: "X" }} />);
     expect(screen.getByRole("button", { name: "Wijzigingen opslaan" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Wijzigingen opslaan" }));
 

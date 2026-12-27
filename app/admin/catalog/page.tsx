@@ -9,11 +9,9 @@ import {
 } from "@/lib/catalog";
 import { fullDate, relativeDate } from "@/lib/relative-date";
 import { missingLabelFields } from "@/lib/dymo-label";
-import { getOpenOrderProductIds } from "@/lib/open-order-lookup";
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { t, tCount, type TranslationKey } from "@/lib/i18n/t";
-import { OrderButton } from "@/components/admin/OrderButton";
 
 import { DeleteProductButton } from "./DeleteProductButton";
 import { SellOneButton } from "./SellOneButton";
@@ -110,10 +108,6 @@ export default async function CatalogPage({
       ? FILTER_ENTITIES[activeFilter.param].find(activeFilter.id)
       : Promise.resolve(null),
   ]);
-
-  const openOrderProductIds = await getOpenOrderProductIds(
-    result.products.map((p) => p.id),
-  );
 
   return (
     <div className="space-y-6">
@@ -227,7 +221,7 @@ export default async function CatalogPage({
                   a guessed px width, so it fits whichever language is
                   active — since each column's text is the same string on
                   every row, max-content still lines actions up row to row. */}
-              <div className="grid grid-cols-[104px_76px_max-content_max-content_max-content_32px_max-content_max-content] items-center gap-x-4 gap-y-1 text-sm">
+              <div className="grid grid-cols-[104px_76px_max-content_max-content_32px_max-content_max-content] items-center gap-x-4 gap-y-1 text-sm">
                 <div className="text-right">
                   <span
                     className={`font-semibold tabular-nums ${
@@ -249,14 +243,6 @@ export default async function CatalogPage({
                 </div>
                 <div className="flex justify-center">
                   <PlusOneButton id={product.id} />
-                </div>
-                <div className="flex justify-center">
-                  <OrderButton
-                    productId={product.id}
-                    hasSupplier={!!product.supplierId}
-                    initiallyOrdered={openOrderProductIds.has(product.id)}
-                    locale={locale}
-                  />
                 </div>
                 <div className="flex justify-center">
                   {missingLabelFields(product).length === 0 && (

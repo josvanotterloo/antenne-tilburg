@@ -12,7 +12,6 @@ export default async function AdminSuppliersPage() {
   const locale = session!.user.locale;
   const suppliers = await db.supplier.findMany({
     orderBy: { name: "asc" },
-    include: { _count: { select: { supplyOrders: true } } },
   });
 
   return (
@@ -48,8 +47,6 @@ export default async function AdminSuppliersPage() {
             <thead className="border-b border-admin-hairline bg-admin-bg text-admin-ink-muted">
               <tr>
                 <th className="px-3 py-2 font-medium">{t("suppliers.name", locale)}</th>
-                <th className="px-3 py-2 font-medium">{t("suppliers.contact", locale)}</th>
-                <th className="px-3 py-2 font-medium">{t("suppliers.orders", locale)}</th>
                 <th className="px-3 py-2 text-right font-medium">{t("common.actions", locale)}</th>
               </tr>
             </thead>
@@ -61,8 +58,6 @@ export default async function AdminSuppliersPage() {
                       {supplier.name}
                     </Link>
                   </td>
-                  <td className="px-3 py-2 text-admin-ink-muted">{supplier.contact ?? "—"}</td>
-                  <td className="px-3 py-2">{supplier._count.supplyOrders}</td>
                   <td className="px-3 py-2 text-right">
                     <DeleteButton
                       endpoint={`/api/admin/suppliers/${supplier.id}`}

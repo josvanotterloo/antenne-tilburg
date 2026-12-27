@@ -83,6 +83,20 @@ describe("PATCH /api/admin/suppliers/[id]", () => {
     const res = await PATCH(req("PATCH", "http://t/x", { name: "Y" }), ctx("missing"));
     expect(res.status).toBe(404);
   });
+
+  // The admin form no longer sends `contact` at all. Proves the real route
+  // handler leaves an existing contact value alone when the request omits
+  // the key, rather than clearing it (see lib/supplier-input.ts).
+  it("leaves an existing contact unchanged when the request omits it", async () => {
+    supplier.update.mockResolvedValue({ id: "s1", name: "Y", contact: "ask Jules" });
+    const res = await PATCH(req("PATCH", "http://t/x", { name: "Y" }), ctx("s1"));
+    expect(res.status).toBe(200);
+    expect(supplier.update).toHaveBeenCalledWith({
+      where: { id: "s1" },
+      data: { name: "Y" },
+    });
+    expect(await res.json()).toMatchObject({ contact: "ask Jules" });
+  });
 });
 
 describe("DELETE /api/admin/suppliers/[id]", () => {

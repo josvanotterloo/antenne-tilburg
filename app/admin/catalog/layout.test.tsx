@@ -30,7 +30,6 @@ describe("CatalogLayout nav", () => {
     render(await CatalogLayout({ children: null }));
     const expected: [string, string][] = [
       ["Producten", "/admin/catalog"],
-      ["Bestellingen", "/admin/catalog/orders"],
       ["Labels", "/admin/catalog/labels"],
       ["Artiesten", "/admin/catalog/artists"],
       ["Genres", "/admin/catalog/genres"],
@@ -53,6 +52,19 @@ describe("CatalogLayout nav", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Catalogus" }),
+    ).not.toBeInTheDocument();
+  });
+
+  // Orders (Bestellingen) hidden from the admin nav by decision — the page
+  // and its API routes still exist, reachable by URL. See
+  // docs/features/order-transaction-redesign.md.
+  it("no longer has a 'Bestellingen'/'Orders' link", async () => {
+    render(await CatalogLayout({ children: null }));
+    expect(
+      screen.queryByRole("link", { name: "Bestellingen" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Orders" }),
     ).not.toBeInTheDocument();
   });
 

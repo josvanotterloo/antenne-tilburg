@@ -12,7 +12,6 @@ import { t } from "@/lib/i18n/t";
 export interface SupplierFormValues {
   id: string;
   name: string;
-  contact: string | null;
 }
 
 export function SupplierForm({
@@ -25,7 +24,6 @@ export function SupplierForm({
   const router = useRouter();
   const { pending: saving, error, run } = useAsyncAction();
   const [name, setName] = useState(supplier?.name ?? "");
-  const [contact, setContact] = useState(supplier?.contact ?? "");
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -33,7 +31,7 @@ export function SupplierForm({
       await apiSend(supplier ? `/api/admin/suppliers/${supplier.id}` : "/api/admin/suppliers", {
         method: supplier ? "PATCH" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, contact }),
+        body: JSON.stringify({ name }),
       });
       router.push("/admin/catalog/suppliers");
       router.refresh();
@@ -48,16 +46,6 @@ export function SupplierForm({
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
-        />
-      </Field>
-
-      <Field label={t("suppliers.contactOptional", locale)} htmlFor="supplier-contact">
-        <textarea
-          id="supplier-contact"
-          rows={2}
-          value={contact}
-          onChange={(e) => setContact(e.target.value)}
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
         />
       </Field>

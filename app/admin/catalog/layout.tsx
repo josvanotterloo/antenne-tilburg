@@ -18,7 +18,6 @@ export default async function CatalogLayout({
   const locale = session!.user.locale;
   const items = [
     { href: "/admin/catalog", label: t("products.title", locale) },
-    { href: "/admin/catalog/orders", label: t("orders.title", locale) },
     { href: "/admin/catalog/labels", label: t("reference.labels.title", locale) },
     { href: "/admin/catalog/artists", label: t("reference.artists.title", locale) },
     { href: "/admin/catalog/genres", label: t("reference.genres.title", locale) },

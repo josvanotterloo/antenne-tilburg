@@ -18,15 +18,25 @@ beforeEach(() => {
 });
 
 describe("/admin/catalog/suppliers", () => {
-  it("lists suppliers with contact and order count, in Dutch", async () => {
+  it("lists suppliers by name, in Dutch", async () => {
     vi.mocked(db.supplier.findMany).mockResolvedValue([
-      { id: "s1", name: "Kalahari Oyster Cult", contact: "ask Jules", _count: { supplyOrders: 3 } },
+      { id: "s1", name: "Kalahari Oyster Cult" },
     ] as never);
     render(await AdminSuppliersPage());
     expect(screen.getByText("Leveranciers")).toBeInTheDocument();
     expect(screen.getByText("Kalahari Oyster Cult")).toBeInTheDocument();
-    expect(screen.getByText("ask Jules")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
+  // Contact and the Bestellingen/order-count column are hidden by decision
+  // (data and the orders feature stay) — see
+  // docs/features/order-transaction-redesign.md.
+  it("no longer shows a Contact or Bestellingen/Orders column", async () => {
+    vi.mocked(db.supplier.findMany).mockResolvedValue([
+      { id: "s1", name: "Kalahari Oyster Cult" },
+    ] as never);
+    render(await AdminSuppliersPage());
+    expect(screen.queryByText("Contact")).not.toBeInTheDocument();
+    expect(screen.queryByText("Bestellingen")).not.toBeInTheDocument();
   });
 
   it("shows the Dutch empty state with no suppliers", async () => {
