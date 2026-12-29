@@ -25,10 +25,18 @@ const TITLE_PREFIX = "scale-artist-page-";
 const SEED_COUNT = 8_200;
 const JEFF_MILLS = "JEFF MILLS";
 const COLLAB = "DJ OPTIV & RYME TYME";
+// Two distinct Artist rows that normalize to the same entry — differing
+// only by case and a trailing period — used to prove the DISTINCT ON
+// tiebreaker added after code review resolves deterministically (lowest
+// id) instead of depending on arbitrary row order.
+const DUPE_A = "DUPE TEST";
+const DUPE_B = "dupe test.";
 
 async function cleanup(db: PrismaClient) {
   await db.product.deleteMany({ where: { title: { startsWith: TITLE_PREFIX } } });
-  await db.artist.deleteMany({ where: { name: { in: [JEFF_MILLS, COLLAB, "TERO", "JEFF MILLSAP"] } } });
+  await db.artist.deleteMany({
+    where: { name: { in: [JEFF_MILLS, COLLAB, "TERO", "JEFF MILLSAP", DUPE_A, DUPE_B] } },
+  });
 }
 
 async function seed(db: PrismaClient) {
@@ -101,8 +109,18 @@ async function seed(db: PrismaClient) {
     update: {},
     create: { name: "TERO", normalizedName: "tero" },
   });
+  const dupeA = await db.artist.upsert({
+    where: { name: DUPE_A },
+    update: {},
+    create: { name: DUPE_A, normalizedName: "dupe test" },
+  });
+  const dupeB = await db.artist.upsert({
+    where: { name: DUPE_B },
+    update: {},
+    create: { name: DUPE_B, normalizedName: "dupe test." },
+  });
 
-  return { jeffMills, collab, tero };
+  return { jeffMills, collab, tero, dupeA, dupeB };
 }
 
 async function main() {
@@ -114,7 +132,7 @@ async function main() {
     await cleanup(db);
 
     const seedStart = Date.now();
-    const { jeffMills, collab, tero } = await seed(db);
+    const { jeffMills, collab, tero, dupeA, dupeB } = await seed(db);
     const seedMs = Date.now() - seedStart;
 
     const everythingStart = Date.now();
@@ -185,6 +203,18 @@ async function main() {
     }
     if (linkMap.get(COLLAB)?.name !== COLLAB) {
       failures.push(`expected "${COLLAB}" to resolve to itself, got ${JSON.stringify(linkMap.get(COLLAB))}`);
+    }
+
+    // Two Artist rows normalizing to the same entry (DUPE_A/DUPE_B differ
+    // only by case and a trailing period) must resolve deterministically
+    // to the lowest id, not to whichever row Postgres happens to return
+    // last.
+    const expectedDupeId = dupeA.id < dupeB.id ? dupeA.id : dupeB.id;
+    const dupeLinkMap = await resolveContentsArtistLinks([DUPE_B]);
+    if (dupeLinkMap.get(DUPE_B)?.id !== expectedDupeId) {
+      failures.push(
+        `expected "${DUPE_B}" to resolve to the lowest-id artist (${expectedDupeId}), got ${JSON.stringify(dupeLinkMap.get(DUPE_B))}`,
+      );
     }
 
     // "an empty contents matching nothing" — the empty-contents
