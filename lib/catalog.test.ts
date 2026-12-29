@@ -22,6 +22,7 @@ import {
   searchProductIds,
   SEARCH_IDS_CAP,
   getCatalogPage,
+  CATALOG_INCLUDE,
   getArtistCatalogPage,
   splitContentsEntries,
   resolveContentsArtistLinks,
@@ -512,6 +513,7 @@ describe("getArtistCatalogPage", () => {
     };
     expect(countArg.text).toContain('"ProductArtist"');
     expect(countArg.text).toContain("unnest(string_to_array");
+    expect(countArg.text).toContain("trim(raw_entry)");
     expect(countArg.values).toContain("artist-1");
     expect(countArg.values).toContain("JEFF MILLS");
 
@@ -521,6 +523,48 @@ describe("getArtistCatalogPage", () => {
 
     expect(res.total).toBe(2);
     expect(res.products).toHaveLength(2);
+  });
+
+  it("hydrates exactly the bounded page of ids, in the requested order, with the catalog include", async () => {
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce([{ total: 2 }] as never)
+      .mockResolvedValueOnce([{ id: "p1" }, { id: "p2" }] as never);
+    vi.mocked(db.product.findMany).mockResolvedValue([] as never);
+
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+
+    expect(db.product.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ["p1", "p2"] } },
+      orderBy: { createdAt: "desc" },
+      include: CATALOG_INCLUDE,
+    });
+  });
+
+  it("orders both the SQL id page and the hydrating findMany ascending when asked, descending by default", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValue([] as never);
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+    const defaultIdArg = vi.mocked(db.$queryRaw).mock.calls[1][0] as unknown as { text: string };
+    expect(defaultIdArg.text.toUpperCase()).toContain("DESC");
+    expect(defaultIdArg.text.toUpperCase()).not.toContain("ASC");
+
+    vi.clearAllMocks();
+    vi.mocked(db.$queryRaw).mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValue([] as never);
+
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", { order: "asc" });
+
+    const idArg = vi.mocked(db.$queryRaw).mock.calls[1][0] as unknown as { text: string };
+    expect(idArg.text.toUpperCase()).toContain("ASC");
+    expect(idArg.text.toUpperCase()).not.toContain("DESC");
+
+    vi.clearAllMocks();
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce([{ total: 1 }] as never)
+      .mockResolvedValueOnce([{ id: "p1" }] as never);
+    vi.mocked(db.product.findMany).mockResolvedValue([] as never);
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", { order: "asc" });
+    expect(db.product.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { createdAt: "asc" } }),
+    );
   });
 
   it("adds the in-stock filter to both SQL queries only when onlyInStock is set", async () => {
@@ -630,6 +674,17 @@ describe("resolveContentsArtistLinks", () => {
     expect(arg.text).toContain("DISTINCT ON (e.entry)");
     expect(arg.text).toContain("ORDER BY e.entry, a.id");
   });
+
+  it("joins on the artist's own name against the entry, not some other column", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
+    await resolveContentsArtistLinks(["TERO."]);
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as { text: string };
+    // "a.name" and "e.entry" each appear once in the SELECT/ORDER BY list
+    // already — a second occurrence of each proves the JOIN condition
+    // itself compares them, not some other (or no) column.
+    expect(arg.text.match(/a\.name/g)).toHaveLength(2);
+    expect(arg.text.match(/e\.entry/g)).toHaveLength(4);
+  });
 });
 
 describe("resolveContentsArtistLinksForProducts", () => {
@@ -656,6 +711,18 @@ describe("resolveContentsArtistLinksForProducts", () => {
 
   it("skips products with no contents and queries nothing when none have any", async () => {
     await resolveContentsArtistLinksForProducts([{ isVariousArtists: false, contents: null }]);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  // Each of these is excluded for a different, single reason — a non-VA
+  // product with contents set, and a VA product with contents unset —
+  // proving both conditions are checked independently (an `&&` in place
+  // of the real `||` would wrongly include either one).
+  it("skips a non-VA product even if contents happens to be set, and a VA product even if contents is unset", async () => {
+    await resolveContentsArtistLinksForProducts([
+      { isVariousArtists: false, contents: "Surgeon, Jeff Mills." },
+      { isVariousArtists: true, contents: null },
+    ]);
     expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 });
