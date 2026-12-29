@@ -21,7 +21,9 @@ Subscriber emails are encrypted at rest: set `EMAIL_ENCRYPTION_KEY`
 Run `npm run prisma:migrate` and `npm run db:seed` to create and seed the database.
 
 ## Current Tasks
-See `tasks/todo.md` — active work, backlog, and done items.
+See `tasks/todo.md` — active work, backlog, and done items. It runs 600+ lines
+(tens of thousands of tokens) — never read it whole. Search it or read a
+specific line range instead.
 
 ## Permanent Lessons
 See `tasks/lessons.md` — mistake memory. After any correction from the user, add a
