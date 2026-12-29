@@ -80,6 +80,10 @@ numbering in `docs/qa/` (see `go-live-persistence-note.md`, now outdated).
 - [ ] Copy blog images into the uploads directory.
 - [ ] `customer-orders.md` stays a file for launch — revisit moving it into
       the database if an edit is ever lost.
+- [ ] Optional cleanup, not blocking: 366 Various Artists products have an
+      empty `contents` field (old-shop import) — they appear on no
+      artist's admin catalog page until someone fills it in. See
+      `docs/features/admin-artist-page.md`.
 
 ## Verify and hand over
 - [ ] Confirm a newsletter send works end to end.

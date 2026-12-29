@@ -388,6 +388,13 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       Catalog. `/admin/catalog/reference` split into a shared
       `ReferenceDataView` + 4 per-section routes that auto-focus/scroll on
       load — `docs/sessions/2026-08-17.md`
+- [x] Admin artist catalog page (2026-12-29) — each artist name on
+      `/admin/catalog` links to `/admin/catalog/artists/[id]`: that
+      artist's products, same table/toggle as the catalog list. A
+      compilation's real contributors live only in the free-text
+      `contents` field (no schema/form change) — the page's query
+      matches via the real `ProductArtist` link OR a whole-entry match
+      against `contents`. `docs/features/admin-artist-page.md`.
 
 ### Auth hardening
 - [ ] Change seeded placeholder passwords (`changeme123` in `prisma/seed.ts`);
