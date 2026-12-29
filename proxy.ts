@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 
-import { isProtectedAdminPath } from "@/lib/auth.config";
+import { isProtectedAdminPath, sessionCookieName } from "@/lib/auth.config";
 
 // Next 16 middleware. Attaches a correlation id to every matched request
 // (request + response headers), and redirects an unauthenticated request for
@@ -19,7 +19,11 @@ export default async function proxy(request: NextRequest) {
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
 
   if (isProtectedAdminPath(request.nextUrl.pathname)) {
-    const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
+    const token = await getToken({
+      req: request,
+      secret: process.env.NEXTAUTH_SECRET,
+      cookieName: sessionCookieName(),
+    });
     if (!token) {
       const loginUrl = new URL("/admin/login", request.url);
       loginUrl.searchParams.set("callbackUrl", request.url);

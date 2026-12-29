@@ -21,6 +21,32 @@ function request(pathname: string, headers: Record<string, string> = {}) {
 describe("proxy", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("checks the plain default cookie name when AUTH_COOKIE_PREFIX is unset", async () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "");
+    mockGetToken.mockResolvedValue({ id: "user-1" } as never);
+
+    await proxy(request("/admin/catalog"));
+
+    expect(mockGetToken).toHaveBeenCalledWith(
+      expect.objectContaining({ cookieName: "authjs.session-token" }),
+    );
+  });
+
+  // The actual fix this proves: a throwaway e2e/browser-check server set
+  // up with a distinct AUTH_COOKIE_PREFIX checks its OWN prefixed cookie,
+  // never the dev server's unprefixed one — see lib/auth.config.ts.
+  it("checks the prefixed cookie name when AUTH_COOKIE_PREFIX is set", async () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "e2e-");
+    mockGetToken.mockResolvedValue({ id: "user-1" } as never);
+
+    await proxy(request("/admin/catalog"));
+
+    expect(mockGetToken).toHaveBeenCalledWith(
+      expect.objectContaining({ cookieName: "e2e-authjs.session-token" }),
+    );
   });
 
   it("redirects an unauthenticated request for an admin page to login", async () => {

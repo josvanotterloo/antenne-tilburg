@@ -1,8 +1,30 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import fc from "fast-check";
-import { authConfig, isProtectedAdminPath } from "@/lib/auth.config";
+import { authConfig, isProtectedAdminPath, sessionCookieName } from "@/lib/auth.config";
 import type { JWT } from "next-auth/jwt";
 import type { Session } from "next-auth";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("sessionCookieName", () => {
+  it("is the plain NextAuth default when AUTH_COOKIE_PREFIX is unset", () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "");
+    expect(sessionCookieName()).toBe("authjs.session-token");
+  });
+
+  // The actual bug this exists to prevent: a throwaway e2e/browser-check
+  // server and the real dev server share the same "localhost" cookie jar
+  // (cookies aren't scoped by port) — without a distinct name here, a
+  // login on the throwaway server overwrites the dev server's session
+  // cookie with a JWT signed by a different secret, silently logging the
+  // real session out.
+  it("is prefixed when AUTH_COOKIE_PREFIX is set, so it can never collide with the default", () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "e2e-");
+    expect(sessionCookieName()).toBe("e2e-authjs.session-token");
+  });
+});
 
 describe("authConfig callbacks", () => {
   it("jwt copies the user's locale onto the token", () => {

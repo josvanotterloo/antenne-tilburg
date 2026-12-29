@@ -25,6 +25,39 @@ export function isProtectedAdminPath(pathname: string): boolean {
   return rest !== "login" && !rest.startsWith("login/");
 }
 
+// Browsers key cookies by host, not port — localhost:3000 (a real dev
+// server), localhost:3100/3101 (throwaway e2e/browser-check servers
+// Claude Code starts, each with its own freshly generated
+// NEXTAUTH_SECRET) all read and write the SAME "authjs.session-token"
+// cookie by default. A login on one of the throwaway servers overwrites
+// that cookie with a JWT signed by a secret the dev server doesn't know,
+// silently logging the real session out next time it's checked (getToken
+// just can't decrypt it, same as no cookie at all). AUTH_COOKIE_PREFIX,
+// set only for those throwaway servers (see
+// docs/features/e2e-smoke-test.md), renames every NextAuth cookie so
+// they can never collide with the dev server's unprefixed ones.
+//
+// Reads the env var fresh on every call rather than caching it at module
+// scope, so a test can exercise both branches via vi.stubEnv without
+// vi.resetModules() — same convention as lib/sentry-init-options.ts.
+// Exported so proxy.ts's getToken() call stays in sync with whatever name
+// NextAuth itself is configured to write.
+export function sessionCookieName(): string {
+  return `${process.env.AUTH_COOKIE_PREFIX ?? ""}authjs.session-token`;
+}
+
+function cookieOverrides() {
+  const prefix = process.env.AUTH_COOKIE_PREFIX;
+  if (!prefix) return {};
+  return {
+    cookies: {
+      sessionToken: { name: sessionCookieName() },
+      callbackUrl: { name: `${prefix}authjs.callback-url` },
+      csrfToken: { name: `${prefix}authjs.csrf-token` },
+    },
+  };
+}
+
 // Edge-safe base config: no database and no db-backed providers, so the middleware
 // can validate the JWT session without pulling Prisma into the Edge runtime. The
 // Credentials provider (which hits the DB) is added in lib/auth.ts (Node runtime).
@@ -34,6 +67,7 @@ export const authConfig = {
   secret: process.env.NEXTAUTH_SECRET,
   trustHost: true,
   providers: [],
+  ...cookieOverrides(),
   callbacks: {
     jwt({ token, user, trigger, session }) {
       if (user) {

@@ -122,6 +122,7 @@ npm run db:seed
 
 export NEXTAUTH_SECRET=$(openssl rand -base64 32)
 export NEXTAUTH_URL="http://localhost:3100"
+export AUTH_COOKIE_PREFIX="e2e-"
 export EMAIL_ENCRYPTION_KEY=$(openssl rand -hex 32)
 export RESEND_API_KEY=""
 export SENTRY_DSN=""
@@ -135,6 +136,21 @@ npm run test:e2e
 No teardown needed in CI (fresh container every run); locally, re-running
 against the same scratch DB just creates another throwaway Artist/Label/
 Genre/Supplier/Product each time.
+
+**Always set `AUTH_COOKIE_PREFIX="e2e-"` for this (and for any manual
+real-browser check against a throwaway server on another port, same
+host).** Cookies are scoped by host, not port — `localhost:3000` (a real
+dev session) and `localhost:3100`/`3101` (this server, or a manual
+browser-check server) share the same cookie jar. Each such run also
+generates a fresh, random `NEXTAUTH_SECRET`, so without a distinct cookie
+name a login here silently logs out whoever is signed in at
+`localhost:3000`: NextAuth writes the same `authjs.session-token` cookie,
+signed with this run's own secret, and the dev server then can't decrypt
+it (`getToken` just returns null, same as no session at all). Setting
+`AUTH_COOKIE_PREFIX` renames every NextAuth cookie this server writes
+(`lib/auth.config.ts`'s `sessionCookieName`/`cookieOverrides`), so it can
+never collide with the dev server's unprefixed ones. Never set this
+for the real dev server itself.
 
 ## Explicitly not covered
 
