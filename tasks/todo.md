@@ -309,6 +309,25 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       `/stock/[id]` double queries with `React.cache()`. `docs/features/react-19-upgrade.md`
 - [x] **Migrated next-auth v4 → v5 (Auth.js)** — clears the `react ^18` peer warning;
       split Edge-safe config for the middleware. `docs/features/next-auth-v5.md`
+- [ ] **Flaky tests found during the artist-page feature's full-suite verification
+      (2026-12-29).** `components/admin/AdjustStockForm.test.tsx` — "is collapsed by
+      default, showing only the trigger button" — and `components/admin/ProductForm.test.tsx`
+      — "a failed create after a successful one clears the stale confirmation instead of
+      showing both" both failed, then passed on an unmodified rerun; a third ProductForm
+      case ("a failed create leaves the entered data in place, shows no confirmation, and
+      only disables Save while the request is pending") also failed once in the same
+      investigation. Confirmed unrelated to the artist-page change (still failed against
+      `git stash`'d, unmodified `master`) and confirmed clean when rerun in isolation.
+      Suspected cause: CPU contention — a real-browser check (Chrome, via the
+      claude-in-chrome extension) was running at the same time. Fix: find out if any of
+      these fail again with nothing else running on the machine.
+- [ ] **Pagination tiebreaker.** `getCatalogPageBySearch` and `getArtistCatalogPage`
+      (both in `lib/catalog.ts`) sort with no unique tiebreaker column, so two products
+      sharing a sort value can swap pages between requests. Fix: add one extra tiebreaker
+      column (e.g. `id`, or `createdAt, id`) to both queries' `ORDER BY`, then re-run
+      `scripts/verify-scale.ts` and `scripts/verify-artist-page-scale.ts` to confirm.
+      Flagged by `/code-review` on the artist-page branch as pre-existing in
+      `getCatalogPageBySearch`, left unfixed there as out of scope (2026-12-29).
 
 ### Security
 - [x] OWASP Top 10 full-source audit (2026-07-09) —
