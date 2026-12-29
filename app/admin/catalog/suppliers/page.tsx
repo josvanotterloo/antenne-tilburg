@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { t, tCount } from "@/lib/i18n/t";
 import { DeleteButton } from "@/components/admin/DeleteButton";
+import { RowActionSlots } from "@/components/admin/RowActionSlots";
 import { SupplierStatusToggle } from "@/components/admin/SupplierStatusToggle";
 
 export const dynamic = "force-dynamic";
@@ -130,11 +131,23 @@ export default async function AdminSuppliersPage({
                     <SupplierStatusToggle supplier={supplier} locale={locale} />
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <DeleteButton
-                      endpoint={`/api/admin/suppliers/${supplier.id}`}
-                      label={t("common.delete", locale)}
-                      confirmLabel={t("common.confirm", locale)}
-                      cancelLabel={t("common.cancel", locale)}
+                    <RowActionSlots
+                      edit={
+                        <Link
+                          href={`/admin/catalog/suppliers/${supplier.id}/edit`}
+                          className="whitespace-normal text-admin-ink hover:underline sm:whitespace-nowrap"
+                        >
+                          {t("common.edit", locale)}
+                        </Link>
+                      }
+                      trailing={
+                        <DeleteButton
+                          endpoint={`/api/admin/suppliers/${supplier.id}`}
+                          label={t("common.delete", locale)}
+                          confirmLabel={t("common.confirm", locale)}
+                          cancelLabel={t("common.cancel", locale)}
+                        />
+                      }
                     />
                   </td>
                 </tr>

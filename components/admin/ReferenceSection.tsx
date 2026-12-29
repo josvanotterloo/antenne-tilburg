@@ -11,6 +11,7 @@ import { t, tCount } from "@/lib/i18n/t";
 import { Combobox, type ComboboxOption } from "@/components/ui/Combobox";
 import { useCaretPreservingUppercase } from "@/components/ui/use-caret-preserving-uppercase";
 import { forceCapitals } from "@/lib/force-capitals";
+import { RowActionSlots } from "@/components/admin/RowActionSlots";
 
 export interface ReferenceItem {
   id: string;
@@ -341,7 +342,7 @@ export function ReferenceSection({
             {items.map((item) => (
               <li
                 key={item.id}
-                className="flex items-center justify-between gap-2 py-2 text-sm"
+                className="flex flex-col gap-1 py-2 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-2"
               >
                 {editingId === item.id ? (
                   <>
@@ -389,25 +390,18 @@ export function ReferenceSection({
                         </span>
                       )}
                     </span>
-                    {/* Columns size to their own content (not a fixed px
-                        guess that only fits English) so Edit and whatever
-                        trails it (Delete, or the "In use by N products"
-                        text) each get their own slot and never overlap,
-                        while still starting at the same x position row to
-                        row — every row renders the same locale's text, so
-                        same text still means same computed width. */}
-                    <div className="grid grid-cols-[max-content_max-content] items-center gap-x-4">
-                      <div className="flex justify-center">
+                    <RowActionSlots
+                      edit={
                         <button
                           type="button"
                           onClick={() => startEdit(item)}
-                          className="whitespace-nowrap text-admin-ink hover:underline"
+                          className="whitespace-normal text-admin-ink hover:underline sm:whitespace-nowrap"
                         >
                           {t("common.edit", locale)}
                         </button>
-                      </div>
-                      <div className="flex justify-start">
-                        {item.productCount > 0 ? (
+                      }
+                      trailing={
+                        item.productCount > 0 ? (
                           productLinkParam ? (
                             <Link
                               // instock=false: productCount below counts every
@@ -416,7 +410,7 @@ export function ReferenceSection({
                               // land on a page showing fewer products than
                               // the count just said (or none at all).
                               href={`/admin/catalog?${productLinkParam}=${item.id}&instock=false`}
-                              className="whitespace-nowrap text-admin-ink-muted hover:underline"
+                              className="whitespace-normal text-admin-ink-muted hover:underline sm:whitespace-nowrap"
                             >
                               {t("reference.inUsePrefix", locale)} {item.productCount}{" "}
                               {tCount(
@@ -427,7 +421,7 @@ export function ReferenceSection({
                               )}
                             </Link>
                           ) : (
-                            <span className="whitespace-nowrap text-admin-ink-muted">
+                            <span className="whitespace-normal text-admin-ink-muted sm:whitespace-nowrap">
                               {t("reference.inUsePrefix", locale)} {item.productCount}{" "}
                               {tCount(
                                 item.productCount,
@@ -441,13 +435,13 @@ export function ReferenceSection({
                           <button
                             type="button"
                             onClick={() => handleDelete(item.id)}
-                            className="whitespace-nowrap text-red-400 hover:underline"
+                            className="whitespace-normal text-red-400 hover:underline sm:whitespace-nowrap"
                           >
                             {t("common.delete", locale)}
                           </button>
-                        )}
-                      </div>
-                    </div>
+                        )
+                      }
+                    />
                   </>
                 )}
               </li>
