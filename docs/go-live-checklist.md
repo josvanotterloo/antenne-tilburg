@@ -35,7 +35,10 @@ numbering in `docs/qa/` (see `go-live-persistence-note.md`, now outdated).
 - [ ] Production env vars: `RESEND_API_KEY`,
       `NEWSLETTER_FROM=newsletter@antenne-tilburg.nl`,
       `EMAIL_ENCRYPTION_KEY`, `SENTRY_DSN` (set at build time),
-      `SENTRY_AUTH_TOKEN`.
+      `SENTRY_AUTH_TOKEN`. `AUTH_COOKIE_PREFIX` must NOT be set in
+      production — it exists only for throwaway e2e/browser-check servers
+      (see `docs/features/e2e-smoke-test.md`); setting it here would make
+      every real admin session cookie carry that prefix for no reason.
 - [ ] Deploy, migrate, seed — with real admin passwords.
 - [ ] Verify the Cloudflare → Caddy → app chain.
 

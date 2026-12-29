@@ -24,22 +24,58 @@ describe("proxy", () => {
     vi.unstubAllEnvs();
   });
 
-  it("checks the plain default cookie name when AUTH_COOKIE_PREFIX is unset", async () => {
+  // When AUTH_COOKIE_PREFIX is unset, proxy.ts must pass no cookieName at
+  // all (undefined) and instead pass secureCookie — getToken() only ever
+  // computes NextAuth's own default name (including the __Secure- prefix
+  // on https) from secureCookie, once cookieName is undefined; passing a
+  // hardcoded name here would be right on http and silently wrong on
+  // https. See lib/auth.config.ts's sessionCookieName/isSecureSessionCookie,
+  // and lib/auth.config.test.ts for the real-library proof that this
+  // matches what NextAuth itself writes.
+  it("passes secureCookie instead of a cookieName when AUTH_COOKIE_PREFIX is unset, on http", async () => {
     vi.stubEnv("AUTH_COOKIE_PREFIX", "");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
     mockGetToken.mockResolvedValue({ id: "user-1" } as never);
 
     await proxy(request("/admin/catalog"));
 
     expect(mockGetToken).toHaveBeenCalledWith(
-      expect.objectContaining({ cookieName: "authjs.session-token" }),
+      expect.objectContaining({ cookieName: undefined, secureCookie: false }),
+    );
+  });
+
+  it("passes secureCookie: true when AUTH_COOKIE_PREFIX is unset, on https", async () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "");
+    vi.stubEnv("NEXTAUTH_URL", "https://antenne-tilburg.nl");
+    mockGetToken.mockResolvedValue({ id: "user-1" } as never);
+
+    await proxy(request("/admin/catalog"));
+
+    expect(mockGetToken).toHaveBeenCalledWith(
+      expect.objectContaining({ cookieName: undefined, secureCookie: true }),
     );
   });
 
   // The actual fix this proves: a throwaway e2e/browser-check server set
   // up with a distinct AUTH_COOKIE_PREFIX checks its OWN prefixed cookie,
-  // never the dev server's unprefixed one — see lib/auth.config.ts.
-  it("checks the prefixed cookie name when AUTH_COOKIE_PREFIX is set", async () => {
+  // never the dev server's unprefixed one — see lib/auth.config.ts. An
+  // explicit cookieName wins regardless of protocol, so the prefixed name
+  // is the same on http and https.
+  it("checks the prefixed cookie name when AUTH_COOKIE_PREFIX is set, on http", async () => {
     vi.stubEnv("AUTH_COOKIE_PREFIX", "e2e-");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3100");
+    mockGetToken.mockResolvedValue({ id: "user-1" } as never);
+
+    await proxy(request("/admin/catalog"));
+
+    expect(mockGetToken).toHaveBeenCalledWith(
+      expect.objectContaining({ cookieName: "e2e-authjs.session-token" }),
+    );
+  });
+
+  it("checks the same prefixed cookie name when AUTH_COOKIE_PREFIX is set, on https", async () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "e2e-");
+    vi.stubEnv("NEXTAUTH_URL", "https://e2e.antenne-tilburg.nl");
     mockGetToken.mockResolvedValue({ id: "user-1" } as never);
 
     await proxy(request("/admin/catalog"));

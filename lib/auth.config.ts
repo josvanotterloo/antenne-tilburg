@@ -42,8 +42,33 @@ export function isProtectedAdminPath(pathname: string): boolean {
 // vi.resetModules() — same convention as lib/sentry-init-options.ts.
 // Exported so proxy.ts's getToken() call stays in sync with whatever name
 // NextAuth itself is configured to write.
-export function sessionCookieName(): string {
-  return `${process.env.AUTH_COOKIE_PREFIX ?? ""}authjs.session-token`;
+//
+// Returns undefined when AUTH_COOKIE_PREFIX is unset — NextAuth's own
+// default cookie name is NOT just "authjs.session-token": verified
+// empirically (encoding/decoding real tokens against the real
+// next-auth/jwt + @auth/core handler) that it also prepends __Secure- when
+// NEXTAUTH_URL/AUTH_URL's protocol is https — and getToken()'s own
+// `cookieName` default only ever resolves to the plain, non-secure name
+// (its internal default is `secureCookie ?? false`, independent of any
+// env var). So returning a hardcoded name here for the unset case would
+// silently break production over HTTPS: proxy.ts would ask getToken() to
+// look for the wrong cookie. Instead, proxy.ts passes nothing for
+// `cookieName` and passes `secureCookie: isSecureSessionCookie()`
+// instead, letting getToken() derive the exact same name NextAuth itself
+// would use.
+export function sessionCookieName(): string | undefined {
+  const prefix = process.env.AUTH_COOKIE_PREFIX;
+  return prefix ? `${prefix}authjs.session-token` : undefined;
+}
+
+// NextAuth/Auth.js decides whether to write __Secure-/__Host--prefixed
+// cookies from NEXTAUTH_URL's (or AUTH_URL's) protocol alone — confirmed
+// empirically that it does NOT look at the actual incoming request's own
+// protocol, and defaults to false when neither env var is set. Mirrored
+// here so proxy.ts's getToken() call agrees with NextAuth's own choice.
+export function isSecureSessionCookie(): boolean {
+  const url = process.env.NEXTAUTH_URL || process.env.AUTH_URL || "";
+  return url.startsWith("https://");
 }
 
 function cookieOverrides() {

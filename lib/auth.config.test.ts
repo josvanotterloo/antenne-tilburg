@@ -1,6 +1,21 @@
+// @vitest-environment node
+//
+// Needed for the real next-auth/jwt encode()/getToken() tests below: under
+// the project's default jsdom environment, jose's internal
+// `plaintext instanceof Uint8Array` check fails — jsdom's realm doesn't
+// share the same Uint8Array constructor as Node's own crypto/TextEncoder
+// output. The pure-logic tests in this file (isProtectedAdminPath,
+// authConfig callbacks) have no DOM dependency either way.
 import { describe, it, expect, afterEach, vi } from "vitest";
 import fc from "fast-check";
-import { authConfig, isProtectedAdminPath, sessionCookieName } from "@/lib/auth.config";
+import { NextRequest } from "next/server";
+import { encode, getToken } from "next-auth/jwt";
+import {
+  authConfig,
+  isProtectedAdminPath,
+  sessionCookieName,
+  isSecureSessionCookie,
+} from "@/lib/auth.config";
 import type { JWT } from "next-auth/jwt";
 import type { Session } from "next-auth";
 
@@ -9,9 +24,20 @@ afterEach(() => {
 });
 
 describe("sessionCookieName", () => {
-  it("is the plain NextAuth default when AUTH_COOKIE_PREFIX is unset", () => {
+  // Returns undefined, not a hardcoded default — NextAuth's own default
+  // name depends on isSecureSessionCookie() too (the __Secure- prefix on
+  // HTTPS), which this function knows nothing about. Returning a fixed
+  // string here would be right on http and silently wrong on https.
+  it("is undefined when AUTH_COOKIE_PREFIX is unset, on http", () => {
     vi.stubEnv("AUTH_COOKIE_PREFIX", "");
-    expect(sessionCookieName()).toBe("authjs.session-token");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+    expect(sessionCookieName()).toBeUndefined();
+  });
+
+  it("is undefined when AUTH_COOKIE_PREFIX is unset, on https", () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "");
+    vi.stubEnv("NEXTAUTH_URL", "https://antenne-tilburg.nl");
+    expect(sessionCookieName()).toBeUndefined();
   });
 
   // The actual bug this exists to prevent: a throwaway e2e/browser-check
@@ -19,10 +45,88 @@ describe("sessionCookieName", () => {
   // (cookies aren't scoped by port) — without a distinct name here, a
   // login on the throwaway server overwrites the dev server's session
   // cookie with a JWT signed by a different secret, silently logging the
-  // real session out.
-  it("is prefixed when AUTH_COOKIE_PREFIX is set, so it can never collide with the default", () => {
+  // real session out. Prefixed unconditionally once set, regardless of
+  // protocol — a throwaway test server never needs the __Secure- variant.
+  it("is prefixed when AUTH_COOKIE_PREFIX is set, on http", () => {
     vi.stubEnv("AUTH_COOKIE_PREFIX", "e2e-");
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3100");
     expect(sessionCookieName()).toBe("e2e-authjs.session-token");
+  });
+
+  it("is prefixed the same way when AUTH_COOKIE_PREFIX is set, on https", () => {
+    vi.stubEnv("AUTH_COOKIE_PREFIX", "e2e-");
+    vi.stubEnv("NEXTAUTH_URL", "https://e2e.antenne-tilburg.nl");
+    expect(sessionCookieName()).toBe("e2e-authjs.session-token");
+  });
+});
+
+describe("isSecureSessionCookie", () => {
+  // Verified empirically against the real next-auth/jwt + @auth/core
+  // handler (encoding/decoding real tokens through handlers.GET/POST):
+  // NextAuth decides the __Secure-/__Host- cookie prefix from
+  // NEXTAUTH_URL/AUTH_URL's protocol alone, defaulting to false when
+  // neither is set — never from the live request's own protocol. This
+  // mirrors that exact decision so proxy.ts's getToken() call agrees with
+  // whatever name NextAuth itself used when it wrote the cookie.
+  it("is false when neither NEXTAUTH_URL nor AUTH_URL is set", () => {
+    vi.stubEnv("NEXTAUTH_URL", "");
+    vi.stubEnv("AUTH_URL", "");
+    expect(isSecureSessionCookie()).toBe(false);
+  });
+
+  it("is false when NEXTAUTH_URL is http", () => {
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3000");
+    expect(isSecureSessionCookie()).toBe(false);
+  });
+
+  it("is true when NEXTAUTH_URL is https", () => {
+    vi.stubEnv("NEXTAUTH_URL", "https://antenne-tilburg.nl");
+    expect(isSecureSessionCookie()).toBe(true);
+  });
+
+  it("falls back to AUTH_URL when NEXTAUTH_URL is unset", () => {
+    vi.stubEnv("NEXTAUTH_URL", "");
+    vi.stubEnv("AUTH_URL", "https://antenne-tilburg.nl");
+    expect(isSecureSessionCookie()).toBe(true);
+  });
+});
+
+// This file never mocks next-auth/jwt (unlike proxy.test.ts), so encode/
+// getToken here are the real library. These tests don't reimplement
+// NextAuth's cookie-naming rule to check it against itself — they prove
+// proxy.ts's isSecureSessionCookie()/getToken({ secureCookie }) pairing
+// actually finds a cookie under the name NextAuth's own handler is known
+// (confirmed by direct probing of handlers.GET/POST's Set-Cookie headers)
+// to write for that same protocol, and — just as importantly — that it
+// does NOT find a token sitting under the OTHER protocol's name.
+describe("isSecureSessionCookie() matches NextAuth's own default cookie name", () => {
+  const secret = "test-secret-for-cookie-name-matching-only";
+
+  async function requestWithCookie(cookieName: string, token: Record<string, unknown>) {
+    const jwt = await encode({ token, secret, salt: cookieName });
+    return new NextRequest(new URL("http://localhost:3000/admin"), {
+      headers: { cookie: `${cookieName}=${jwt}` },
+    });
+  }
+
+  it("finds a token under NextAuth's plain name when secureCookie is false (http)", async () => {
+    const req = await requestWithCookie("authjs.session-token", { sub: "u1" });
+
+    const found = await getToken({ req, secret, secureCookie: false });
+    const notFound = await getToken({ req, secret, secureCookie: true });
+
+    expect(found).toMatchObject({ sub: "u1" });
+    expect(notFound).toBeNull();
+  });
+
+  it("finds a token under NextAuth's __Secure- name when secureCookie is true (https)", async () => {
+    const req = await requestWithCookie("__Secure-authjs.session-token", { sub: "u1" });
+
+    const found = await getToken({ req, secret, secureCookie: true });
+    const notFound = await getToken({ req, secret, secureCookie: false });
+
+    expect(found).toMatchObject({ sub: "u1" });
+    expect(notFound).toBeNull();
   });
 });
 

@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 
-import { isProtectedAdminPath, sessionCookieName } from "@/lib/auth.config";
+import {
+  isProtectedAdminPath,
+  sessionCookieName,
+  isSecureSessionCookie,
+} from "@/lib/auth.config";
 
 // Next 16 middleware. Attaches a correlation id to every matched request
 // (request + response headers), and redirects an unauthenticated request for
@@ -19,10 +23,18 @@ export default async function proxy(request: NextRequest) {
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
 
   if (isProtectedAdminPath(request.nextUrl.pathname)) {
+    // cookieName is defined only when AUTH_COOKIE_PREFIX is set, and wins
+    // outright — getToken() never falls back to computing a name from
+    // secureCookie once an explicit cookieName is given. When it's
+    // undefined (the normal, unprefixed case), getToken() computes its own
+    // default name from secureCookie, which must then match whatever
+    // NextAuth itself decided when it wrote the cookie — see
+    // lib/auth.config.ts's isSecureSessionCookie().
     const token = await getToken({
       req: request,
       secret: process.env.NEXTAUTH_SECRET,
       cookieName: sessionCookieName(),
+      secureCookie: isSecureSessionCookie(),
     });
     if (!token) {
       const loginUrl = new URL("/admin/login", request.url);
