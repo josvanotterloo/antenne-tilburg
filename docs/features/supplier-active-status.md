@@ -73,6 +73,51 @@ production step.
   unchanged rule as `contact` — a PATCH that omits the key never defaults
   it to `true` or `false`. A present-but-non-boolean value 400s.
 
+## Quick-add (add-product form only)
+
+The Supplier field in `components/admin/ProductForm.tsx` works the same way
+as Artiesten/Label/Genres/Product Type: typing a name with no exact match
+offers "+ <name> toevoegen" (click or Enter-to-create, via the existing
+`decideEnterMatch`/`Combobox` quick-add path — `allowCreate` is no longer
+forced to `false` for this field). The two Supplier pickers on the Labels
+admin page (`components/admin/ReferenceSection.tsx`, assigning a supplier to
+a label) are deliberately unchanged and still carry `allowCreate={false}` —
+out of scope for this change.
+
+`POST /api/admin/suppliers` now does a case-insensitive duplicate check
+before creating:
+- No existing supplier matches (case-insensitively, after collapsing
+  internal whitespace) → created as `active: true`, same as before.
+- An **active** supplier already matches → `409`, `"<name>" already exists`
+  (same message shape as Label/Artist/Genre/Product Type; this is now
+  case-insensitive where it previously only caught an exact-casing
+  collision via the DB's `name @unique`).
+- An **inactive** supplier already matches → `409` with the distinct
+  `INACTIVE_SUPPLIER_DUPLICATE_ERROR` (`lib/product-errors.ts`) message.
+  Deliberately **not** auto-reactivated — the UI just shows this via
+  `Combobox`'s existing generic error line; an admin who wants it back
+  reactivates it themselves on `/admin/catalog/suppliers`
+  (`SupplierStatusToggle`).
+
+**No `normalizedName` column was added.** Unlike Artist/Label/Genre/Product
+Type, the duplicate check here is a single `db.supplier.findFirst({ where:
+{ name: { equals: name, mode: "insensitive" } } })` — no persisted
+normalization column, no migration, no backfill. Verified empirically
+against a real database (`antenne_tilburg_e2e_scratch`) that Prisma's
+`equals` + `mode: "insensitive"` on PostgreSQL is a genuine case-insensitive
+equality comparison, not `ILIKE` pattern matching — a literal `%` or `_` in
+a supplier name does not act as a wildcard (e.g. a lookup for `"A_B"` never
+matches a row named `"AXB"`). The DB's `name @unique` (case-sensitive)
+stays as the backstop for the identical-casing race between two concurrent
+quick-adds; a race between two *different-casing* quick-adds of the same
+normalized name is the same narrow, accepted TOCTOU window the four
+reference entities already live with (see `lib/reference-dedupe.ts`'s own
+header comment) — not a new risk introduced here.
+
+API error messages in this codebase (this one included) are English-only
+regardless of the admin's `locale` setting — `tasks/todo.md` has a backlog
+item to localize them; not done as part of this change.
+
 ## Deliberate interface change
 Flagged per this repo's Test Contract: `PATCH /api/admin/products/[id]`
 previously had no dangling-supplier check at all (only `POST` did). Adding

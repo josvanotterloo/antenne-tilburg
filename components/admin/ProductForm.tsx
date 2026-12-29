@@ -359,7 +359,6 @@ export function ProductForm({ product, locale, defaultProductType }: ProductForm
             setSupplier(option);
             setSupplierNotice(false);
           }}
-          allowCreate={false}
           labels={{
             searchError: comboboxSearchError,
             quickAdd: comboboxQuickAdd,

@@ -19,3 +19,11 @@ export const DANGLING_SUPPLIER_REFERENCE_ERROR = "Selected supplier no longer ex
 // inactive supplier keeps it unchanged. See
 // docs/features/supplier-active-status.md.
 export const INACTIVE_SUPPLIER_REFERENCE_ERROR = "Selected supplier is inactive";
+// Different call site from the two above (POST /api/admin/suppliers'
+// quick-add duplicate check, not a product's supplierId assignment): a
+// case-insensitive name match already exists but that row is inactive.
+// Static text, no name interpolated — same style as the constant above —
+// so it stays usable as an exact-match constant. See
+// docs/features/supplier-active-status.md.
+export const INACTIVE_SUPPLIER_DUPLICATE_ERROR =
+  "This supplier already exists but is inactive";

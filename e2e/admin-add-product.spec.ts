@@ -86,12 +86,12 @@ test("logs in, saves a product with a supplier, and keeps the supplier filled af
   // loudly, not quietly write fixtures there.
   assertScratchDatabase(process.env.DATABASE_URL);
 
-  // The one fixture this spec can't create through the UI: Supplier's
-  // Combobox has allowCreate={false} (no quick-add affordance), so it's
-  // seeded directly, the same way prisma/seed.ts seeds everything else.
-  // DATABASE_URL is the same env var the app itself reads, so this always
-  // targets whatever database this run (CI container or a local scratch
-  // DB) is actually pointed at.
+  // Supplier quick-add now works too (2026-12-29, see
+  // docs/features/supplier-active-status.md), but this fixture is still
+  // seeded directly rather than through the UI — simplest way to keep this
+  // spec's existing shape unchanged. DATABASE_URL is the same env var the
+  // app itself reads, so this always targets whatever database this run
+  // (CI container or a local scratch DB) is actually pointed at.
   const prisma = new PrismaClient();
   const runId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const supplierName = `E2E Supplier ${runId}`;

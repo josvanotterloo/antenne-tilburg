@@ -27,6 +27,7 @@ import { readRememberedSupplier, writeRememberedSupplier } from "@/lib/supplier-
 import {
   DANGLING_PRODUCT_REFERENCE_ERROR,
   DANGLING_SUPPLIER_REFERENCE_ERROR,
+  INACTIVE_SUPPLIER_DUPLICATE_ERROR,
 } from "@/lib/product-errors";
 
 const PRODUCT = {
@@ -1199,6 +1200,95 @@ describe("ProductForm", () => {
       // The confirmed-dangling id is still purged from memory regardless —
       // there's no reason to keep recommending a known-bad supplier later.
       expect(readRememberedSupplier()).toBeNull();
+    });
+  });
+
+  describe("Supplier quick-add", () => {
+    it("clicking the + toevoegen option creates and selects the supplier immediately", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url === "/api/admin/suppliers" && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({ id: "s-new", name: "Nieuwe Distro" }),
+            { status: 201 },
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+      const input = screen.getByRole("combobox", { name: /leverancier/i });
+      await user.click(input);
+      await user.type(input, "Nieuwe Distro");
+
+      await user.click(await screen.findByTestId("combobox-quick-add"));
+
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+          "Nieuwe Distro",
+        ),
+      );
+    });
+
+    it("Enter with no exact match creates and selects the supplier through the same quick-add path as clicking", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url === "/api/admin/suppliers" && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({ id: "s-new", name: "Nieuwe Distro" }),
+            { status: 201 },
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+      const input = screen.getByRole("combobox", { name: /leverancier/i });
+      await user.click(input);
+      await user.type(input, "Nieuwe Distro");
+      // Waits for the "+ toevoegen" option to actually render before
+      // pressing Enter — otherwise Enter can race the search debounce and
+      // act on stale (empty) results (tasks/lessons.md, 2026-12-07).
+      await screen.findByTestId("combobox-quick-add");
+
+      await user.keyboard("{Enter}");
+
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue(
+          "Nieuwe Distro",
+        ),
+      );
+    });
+
+    it("shows the inactive-duplicate message as a visible alert and leaves the field unselected", async () => {
+      const user = userEvent.setup();
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url === "/api/admin/suppliers" && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({ error: INACTIVE_SUPPLIER_DUPLICATE_ERROR }),
+            { status: 409 },
+          );
+        }
+        return new Response(JSON.stringify([]));
+      });
+
+      render(<ProductForm locale="NL" />);
+      const input = screen.getByRole("combobox", { name: /leverancier/i });
+      await user.click(input);
+      await user.type(input, "Oude Distro");
+
+      await user.click(await screen.findByTestId("combobox-quick-add"));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        INACTIVE_SUPPLIER_DUPLICATE_ERROR,
+      );
+      // Nothing was actually picked — closing the field (Escape) proves it,
+      // since a real selection would show that option's name instead.
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("combobox", { name: /leverancier/i })).toHaveValue("");
     });
   });
 });

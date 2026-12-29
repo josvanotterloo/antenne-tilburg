@@ -4,7 +4,14 @@ import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 vi.mock("@/lib/api-auth", () => ({ requireAdmin: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/db", () => ({
   db: {
-    supplier: { findMany: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), findUnique: vi.fn() },
+    supplier: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      findUnique: vi.fn(),
+    },
   },
 }));
 
@@ -12,9 +19,10 @@ import { db } from "@/lib/db";
 import { GET, POST } from "@/app/api/admin/suppliers/route";
 import { PATCH, DELETE } from "@/app/api/admin/suppliers/[id]/route";
 import { requireAdmin } from "@/lib/api-auth";
+import { INACTIVE_SUPPLIER_DUPLICATE_ERROR } from "@/lib/product-errors";
 
 const supplier = db.supplier as unknown as {
-  findMany: Mock; create: Mock; update: Mock; delete: Mock; findUnique: Mock;
+  findMany: Mock; findFirst: Mock; create: Mock; update: Mock; delete: Mock; findUnique: Mock;
 };
 const mockRequireAdmin = vi.mocked(requireAdmin);
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -28,6 +36,11 @@ const req = (method: string, url: string, body?: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   mockRequireAdmin.mockResolvedValue(null);
+  // Explicit default so a later test can't inherit an earlier test's
+  // findFirst duplicate-match leak — vi.clearAllMocks() clears call
+  // history but not a prior mockResolvedValue() (see tasks/lessons.md,
+  // 2026-10-18). Every test starts from "no duplicate" unless it overrides.
+  supplier.findFirst.mockResolvedValue(null);
 });
 
 describe("GET /api/admin/suppliers", () => {
@@ -67,6 +80,7 @@ describe("GET /api/admin/suppliers", () => {
 
 describe("POST /api/admin/suppliers", () => {
   it("creates a supplier (201)", async () => {
+    supplier.findFirst.mockResolvedValue(null);
     supplier.create.mockResolvedValue({ id: "s1", name: "X", contact: null });
     const res = await POST(req("POST", "http://t/api/admin/suppliers", { name: "X" }));
     expect(res.status).toBe(201);
@@ -75,6 +89,35 @@ describe("POST /api/admin/suppliers", () => {
   it("400s a blank name", async () => {
     const res = await POST(req("POST", "http://t/api/admin/suppliers", { name: "" }));
     expect(res.status).toBe(400);
+    expect(supplier.create).not.toHaveBeenCalled();
+  });
+
+  it("collapses internal whitespace before the duplicate check and the create", async () => {
+    supplier.findFirst.mockResolvedValue(null);
+    supplier.create.mockResolvedValue({ id: "s1", name: "Kala Hari", contact: null });
+    await POST(req("POST", "http://t/api/admin/suppliers", { name: "Kala   Hari" }));
+    expect(supplier.findFirst).toHaveBeenCalledWith({
+      where: { name: { equals: "Kala Hari", mode: "insensitive" } },
+      select: { id: true, active: true },
+    });
+    expect(supplier.create).toHaveBeenCalledWith({
+      data: { name: "Kala Hari" },
+    });
+  });
+
+  it("409s a case-insensitive duplicate against an active supplier, without creating", async () => {
+    supplier.findFirst.mockResolvedValue({ id: "existing", active: true });
+    const res = await POST(req("POST", "http://t/api/admin/suppliers", { name: "KALAHARI" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: '"KALAHARI" already exists' });
+    expect(supplier.create).not.toHaveBeenCalled();
+  });
+
+  it("409s with the distinct inactive-duplicate message against an inactive supplier, without creating", async () => {
+    supplier.findFirst.mockResolvedValue({ id: "existing", active: false });
+    const res = await POST(req("POST", "http://t/api/admin/suppliers", { name: "Kalahari" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: INACTIVE_SUPPLIER_DUPLICATE_ERROR });
     expect(supplier.create).not.toHaveBeenCalled();
   });
 

@@ -161,6 +161,18 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       are found.
 
 ### Platform / tech debt
+- [ ] **`Combobox.tsx`'s open dropdown visually covers its own error line.**
+      Found 2026-12-29 (manual browser check, supplier quick-add) —
+      `tasks/lessons.md`'s 2026-12-29 entry has the full detail. A failed
+      quick-add (409) leaves the dropdown open; its `<ul className="absolute
+      z-10 ...">` and the `{error && <p role="alert">}` below it both start
+      at the same offset, so the open dropdown paints over the error text.
+      The text is correct and present for a screen reader/test, just not
+      visible to a sighted admin until they close the dropdown (Escape or
+      click-away). Affects every `allowCreate` field (Label/Artist/Genre/
+      Product Type/Supplier), not just the new Supplier one. Worth folding
+      into the parked `feature/combobox-focus` rework (same component,
+      already carrying deliberate tech debt) rather than a standalone fix.
 - [ ] **`feature/combobox-focus`: 4 review rounds, parked; needs a shared
       state hook before merge.** Change 5 (the Playwright smoke test) is
       now merged (2026-12-05), so that precondition is met — the
@@ -192,10 +204,24 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       Enter-to-create helper (`e2e/admin-add-product.spec.ts`) now waits
       for the "+ Add" option to render before pressing Enter, for the
       same reason.
-- [ ] **Supplier near-duplicate protection** (`normalizedName` +
-      `findDuplicateByNormalizedName`, same shape as the 2026-10-18
-      reference-entity work), then optionally enable `allowCreate` for
-      Supplier. Only if DJ DMDN wants inline supplier create.
+- [x] **Supplier quick-add, add-product form only** (2026-12-29) —
+      `ProductForm.tsx`'s Leverancier field now works like Artist/Label
+      (click or Enter-to-create). `POST /api/admin/suppliers` does a
+      case-insensitive duplicate check (`findFirst` + `mode: "insensitive"`,
+      no `normalizedName` column — verified empirically against
+      `antenne_tilburg_e2e_scratch` that this isn't `ILIKE` wildcard
+      matching), with a distinct 409 message for a match against an
+      *inactive* supplier (no auto-reactivate). The two Labels-page supplier
+      pickers (`ReferenceSection.tsx`) are unchanged — `allowCreate={false}`
+      stays. See `docs/features/supplier-active-status.md`.
+- [ ] **Localize API error messages.** Every admin API error message (the
+      "already exists" family, `DANGLING_SUPPLIER_REFERENCE_ERROR`,
+      `INACTIVE_SUPPLIER_REFERENCE_ERROR`/`INACTIVE_SUPPLIER_DUPLICATE_ERROR`,
+      etc.) is English-only today regardless of the admin's `locale`
+      setting — the `t()` i18n system only covers UI copy, never server
+      response bodies. Not addressed as part of the 2026-12-29 supplier
+      quick-add change; a real fix needs the locale threaded from the
+      session into every route that returns one of these.
 - [ ] **`glob`/`minimatch` Dependabot findings (medium), not fixed — need an
       `overrides` entry, declined for now (2026-12-05, re-verified
       2026-12-18).** `glob@13.0.7` (GHSA-c6wh-w8c3-cv3g,
@@ -390,7 +416,15 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
 - [ ] Mollie checkout (iDEAL first, PayPal later)
 
 ### Testing
-Done — Vitest runner + `run-tests` skill in place; 1441 tests as of
+Done — Vitest runner + `run-tests` skill in place; 1621 tests as of the
+supplier quick-add change, 2026-12-29 (+15 net over the 1606-test `master`
+baseline immediately before it, confirmed by running the full suite before
+and after via `git stash`/`git stash pop` rather than trusting the stale
+"1441" figure below, which predates several unlogged intervening merges:
+3 new cases in `app/api/admin/suppliers/suppliers.test.ts`, 3 in
+`components/admin/ProductForm.test.tsx`, and 9 from 3 new Gherkin scenarios
+in `features/suppliers.feature` — vitest-cucumber counts each Given/When/Then
+step as its own test, hence 3 tests per scenario). 1441 tests as of
 `feature/force-capitals` (merged to `master`) (+60 net over the 1381-test
 `feature/e2e-add-product-smoke` baseline: `lib/force-capitals.test.ts`,
 `lib/uppercase-names.test.ts`, `components/ui/
