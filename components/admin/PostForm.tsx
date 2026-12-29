@@ -31,15 +31,10 @@ export function PostForm({
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(post?.title ?? "");
-  const [slug, setSlug] = useState(post?.slug ?? "");
   const [body, setBody] = useState(post?.body ?? "");
   const [coverImage, setCoverImage] = useState(post?.coverImage ?? "");
   const [status, setStatus] = useState<"DRAFT" | "PUBLISHED">(
     post?.status ?? "DRAFT",
-  );
-  const [seoTitle, setSeoTitle] = useState(post?.seoTitle ?? "");
-  const [seoDescription, setSeoDescription] = useState(
-    post?.seoDescription ?? "",
   );
   // Two independent actions so uploading an image and saving the post track
   // their own pending/error state (and neither disables the other's button).
@@ -84,12 +79,9 @@ export function PostForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           title,
-          slug,
           body,
           coverImage,
           status,
-          seoTitle,
-          seoDescription,
         }),
       });
       router.push("/admin/content/posts");
@@ -105,15 +97,6 @@ export function PostForm({
           required
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
-        />
-      </Field>
-      <Field label={t("postForm.slugLabel", locale)} htmlFor="slug">
-        <input
-          id="slug"
-          value={slug}
-          onChange={(e) => setSlug(e.target.value)}
-          placeholder="auto"
           className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
         />
       </Field>
@@ -169,24 +152,6 @@ export function PostForm({
           ))}
         </div>
       </Field>
-      <Field label={t("postForm.seoTitleLabel", locale)} htmlFor="seo-title">
-        <input
-          id="seo-title"
-          value={seoTitle}
-          onChange={(e) => setSeoTitle(e.target.value)}
-          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
-        />
-      </Field>
-      <Field label={t("postForm.seoDescriptionLabel", locale)} htmlFor="seo-description">
-        <textarea
-          id="seo-description"
-          rows={2}
-          value={seoDescription}
-          onChange={(e) => setSeoDescription(e.target.value)}
-          className="w-full rounded border border-admin-hairline px-2 py-1 text-sm"
-        />
-      </Field>
-
       {error && (
         <p role="alert" className="text-sm text-red-400">
           {error}

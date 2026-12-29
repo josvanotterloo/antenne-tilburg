@@ -13,19 +13,34 @@ const VALID = {
 };
 
 describe("parsePostInput", () => {
-  it("accepts valid input and derives a slug from the title", () => {
+  it("accepts valid input", () => {
     const r = parsePostInput(VALID);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.data).toMatchObject({
       title: "New Arrivals This Week",
-      slug: "new-arrivals-this-week",
       body: "Some body text.",
       coverImage: "https://x/y.jpg",
       status: "PUBLISHED",
       seoTitle: "SEO title",
       seoDescription: null, // blank → null
     });
+  });
+
+  // The admin form no longer sends `slug` at all — deriving one from the
+  // title when it's absent is now the POST route's job (it needs to check
+  // for a collision first), not the parser's. See
+  // docs/features/admin-blog-posts.md.
+  it("leaves slug undefined when the key is absent", () => {
+    const r = parsePostInput(VALID);
+    expect(r.ok && r.data.slug).toBeUndefined();
+  });
+
+  // Same rule for the SEO fields, mirroring lib/supplier-input.ts's `contact`.
+  it("leaves seoTitle and seoDescription undefined when their keys are absent", () => {
+    const r = parsePostInput({ title: "Hi", body: "Text" });
+    expect(r.ok && r.data.seoTitle).toBeUndefined();
+    expect(r.ok && r.data.seoDescription).toBeUndefined();
   });
 
   it("slugifies an explicit slug when provided", () => {

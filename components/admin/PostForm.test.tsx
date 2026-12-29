@@ -15,11 +15,20 @@ describe("PostForm labels", () => {
     render(<PostForm locale="NL" />);
 
     expect(screen.getByLabelText("Titel")).toBeInTheDocument();
-    expect(screen.getByLabelText(/slug/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/inhoud \(markdown\)/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/url omslagafbeelding/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/seo-titel/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/seo-beschrijving/i)).toBeInTheDocument();
+  });
+
+  // Intentional interface change (docs/features/admin-blog-posts.md): Slug,
+  // SEO title, and SEO description are no longer input fields. The data
+  // stays in the database and the API still accepts the keys — only the
+  // admin form stopped collecting them.
+  it("no longer renders slug or SEO fields", () => {
+    render(<PostForm locale="NL" />);
+
+    expect(screen.queryByLabelText(/slug/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/seo-titel/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/seo-beschrijving/i)).not.toBeInTheDocument();
   });
 
   it("renders the English labels when locale is EN", () => {

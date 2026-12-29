@@ -95,6 +95,43 @@ describe("POST /api/admin/posts", () => {
     const res = await POST(req("POST", validBody));
     expect(res.status).toBe(409);
   });
+
+  // The admin form no longer has a slug field to work around a collision
+  // with, so the route resolves one itself instead of erroring.
+  it("appends -2 when the title-derived slug already exists", async () => {
+    post.findUnique.mockResolvedValueOnce(ROW); // "hello-world" taken
+    post.findUnique.mockResolvedValueOnce(null); // "hello-world-2" free
+    post.create.mockResolvedValue({ ...ROW, slug: "hello-world-2" });
+
+    const res = await POST(req("POST", validBody));
+
+    expect(res.status).toBe(201);
+    expect(post.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ slug: "hello-world-2" }),
+    });
+  });
+
+  it("appends -3 when both the base slug and -2 are taken", async () => {
+    post.findUnique
+      .mockResolvedValueOnce(ROW) // "hello-world" taken
+      .mockResolvedValueOnce(ROW) // "hello-world-2" taken
+      .mockResolvedValueOnce(null); // "hello-world-3" free
+    post.create.mockResolvedValue({ ...ROW, slug: "hello-world-3" });
+
+    const res = await POST(req("POST", validBody));
+
+    expect(res.status).toBe(201);
+    expect(post.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ slug: "hello-world-3" }),
+    });
+  });
+
+  it("still rejects a title that produces an empty slug (400), without checking for a collision", async () => {
+    const res = await POST(req("POST", { title: "!!!", body: "Text" }));
+    expect(res.status).toBe(400);
+    expect(post.findUnique).not.toHaveBeenCalled();
+    expect(post.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET/PATCH/DELETE /api/admin/posts/[id]", () => {
@@ -118,6 +155,57 @@ describe("GET/PATCH/DELETE /api/admin/posts/[id]", () => {
     post.update.mockResolvedValue(ROW);
     await PATCH(req("PATCH", validBody), ctx("p1"));
     expect(post.update.mock.calls[0][0].data.publishedAt).toBeNull();
+  });
+
+  // The admin form no longer sends slug/seoTitle/seoDescription at all.
+  // Proves the real route handler leaves all three alone when the request
+  // omits them, rather than clearing them — see lib/post-input.ts.
+  it("leaves slug, seoTitle, and seoDescription unchanged when the request omits them", async () => {
+    post.findUnique.mockResolvedValue({
+      ...ROW,
+      slug: "custom-slug",
+      seoTitle: "Custom SEO Title",
+      seoDescription: "Custom SEO description",
+      publishedAt: null,
+    });
+    post.update.mockResolvedValue({
+      ...ROW,
+      slug: "custom-slug",
+      seoTitle: "Custom SEO Title",
+      seoDescription: "Custom SEO description",
+    });
+
+    const res = await PATCH(req("PATCH", validBody), ctx("p1"));
+
+    expect(res.status).toBe(200);
+    expect(post.update).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      data: {
+        title: "Hello World",
+        body: "Text",
+        coverImage: null,
+        status: "DRAFT",
+        publishedAt: null,
+      },
+    });
+    expect(await res.json()).toMatchObject({
+      slug: "custom-slug",
+      seoTitle: "Custom SEO Title",
+      seoDescription: "Custom SEO description",
+    });
+  });
+
+  // Changing the title must not recompute or touch the slug — public post
+  // URLs stay stable across edits.
+  it("changing the title via PATCH does not touch the slug", async () => {
+    post.findUnique.mockResolvedValue({ ...ROW, slug: "original-slug", publishedAt: null });
+    post.update.mockResolvedValue({ ...ROW, slug: "original-slug" });
+
+    await PATCH(req("PATCH", { title: "A Brand New Title", body: "Text" }), ctx("p1"));
+
+    const data = post.update.mock.calls[0][0].data;
+    expect(data.title).toBe("A Brand New Title");
+    expect(data).not.toHaveProperty("slug");
   });
 
   it("DELETE removes the post, 404 when missing", async () => {
