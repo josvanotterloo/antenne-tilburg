@@ -72,6 +72,8 @@
   "products.filterGenre": "Genre",
   "products.filterLabel": "Label",
   "products.filterProductType": "Formaat",
+  "products.backToCatalog": "← Terug naar producten",
+  "products.emptyArtist": "Geen producten gevonden voor deze artiest.",
   "productForm.artists": "Artiesten",
   "productForm.variousArtists": "Diverse artiesten / Compilatie",
   "productForm.artistsOnRelease": "Artiesten op deze release",

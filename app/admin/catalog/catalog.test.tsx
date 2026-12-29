@@ -20,7 +20,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/catalog")>();
-  return { ...actual, getCatalogPage: vi.fn() };
+  return {
+    ...actual,
+    getCatalogPage: vi.fn(),
+    resolveContentsArtistLinksForProducts: vi.fn().mockResolvedValue(new Map()),
+  };
 });
 vi.mock("@/lib/db", () => ({
   db: {
@@ -35,7 +39,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import AdminCatalogPage from "@/app/admin/catalog/page";
-import { getCatalogPage } from "@/lib/catalog";
+import { getCatalogPage, resolveContentsArtistLinksForProducts } from "@/lib/catalog";
 import { db } from "@/lib/db";
 
 const DAY = 86_400_000;
@@ -319,6 +323,114 @@ describe("/admin/catalog", () => {
       const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
       render(ui);
       expect(screen.queryByText(/filtered by/i)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("per-artist links", () => {
+    it("links a product's artist name to its admin artist page", async () => {
+      const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
+      render(ui);
+      expect(screen.getByRole("link", { name: "Vril" })).toHaveAttribute(
+        "href",
+        "/admin/catalog/artists/a1?from=%2Fadmin%2Fcatalog%3Fpage%3D2",
+      );
+    });
+
+    it("gives a product with several artists one link per artist", async () => {
+      vi.mocked(getCatalogPage).mockResolvedValue({
+        products: [
+          {
+            ...PRODUCT,
+            productArtists: [
+              { position: 0, artistId: "a1", artist: { id: "a1", name: "Vril" } },
+              { position: 1, artistId: "a2", artist: { id: "a2", name: "Developer" } },
+            ],
+          },
+        ] as never,
+        total: 1,
+        page: 1,
+        pageCount: 1,
+      });
+      const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
+      render(ui);
+      expect(screen.getByRole("link", { name: "Vril" })).toHaveAttribute(
+        "href",
+        "/admin/catalog/artists/a1?from=%2Fadmin%2Fcatalog",
+      );
+      expect(screen.getByRole("link", { name: "Developer" })).toHaveAttribute(
+        "href",
+        "/admin/catalog/artists/a2?from=%2Fadmin%2Fcatalog",
+      );
+    });
+
+    it("links a Various Artists product's own name, and links the last contents entry even though it carries a trailing period", async () => {
+      vi.mocked(getCatalogPage).mockResolvedValue({
+        products: [
+          {
+            ...PRODUCT,
+            isVariousArtists: true,
+            contents: "SURGEON, TERO.",
+            productArtists: [
+              { position: 0, artistId: "va", artist: { id: "va", name: "VARIOUS ARTISTS" } },
+            ],
+          },
+        ] as never,
+        total: 1,
+        page: 1,
+        pageCount: 1,
+      });
+      vi.mocked(resolveContentsArtistLinksForProducts).mockResolvedValueOnce(
+        new Map([
+          ["SURGEON", { id: "a-surgeon", name: "Surgeon" }],
+          ["TERO.", { id: "a-tero", name: "TERO" }],
+        ]),
+      );
+
+      const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
+      render(ui);
+
+      expect(screen.getByRole("link", { name: "VARIOUS ARTISTS" })).toHaveAttribute(
+        "href",
+        "/admin/catalog/artists/va?from=%2Fadmin%2Fcatalog",
+      );
+      expect(screen.getByRole("link", { name: "SURGEON" })).toHaveAttribute(
+        "href",
+        "/admin/catalog/artists/a-surgeon?from=%2Fadmin%2Fcatalog",
+      );
+      // The last entry still carries its trailing period in the raw text
+      // but was resolved via the same normalization that stripped it —
+      // it renders as a link to the matched artist, not plain text.
+      expect(screen.getByRole("link", { name: "TERO." })).toHaveAttribute(
+        "href",
+        "/admin/catalog/artists/a-tero?from=%2Fadmin%2Fcatalog",
+      );
+    });
+
+    it("renders an unmatched compilation contributor as plain text, not a link", async () => {
+      vi.mocked(getCatalogPage).mockResolvedValue({
+        products: [
+          {
+            ...PRODUCT,
+            isVariousArtists: true,
+            contents: "SOME UNKNOWN ARTIST.",
+            productArtists: [
+              { position: 0, artistId: "va", artist: { id: "va", name: "VARIOUS ARTISTS" } },
+            ],
+          },
+        ] as never,
+        total: 1,
+        page: 1,
+        pageCount: 1,
+      });
+      vi.mocked(resolveContentsArtistLinksForProducts).mockResolvedValueOnce(new Map());
+
+      const ui = await AdminCatalogPage({ searchParams: Promise.resolve({}) });
+      render(ui);
+
+      expect(screen.getByText(/SOME UNKNOWN ARTIST\./)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: /SOME UNKNOWN ARTIST/ }),
+      ).not.toBeInTheDocument();
     });
   });
 });

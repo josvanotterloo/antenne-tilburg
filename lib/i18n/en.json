@@ -72,6 +72,8 @@
   "products.filterGenre": "Genre",
   "products.filterLabel": "Label",
   "products.filterProductType": "Product Type",
+  "products.backToCatalog": "← Back to products",
+  "products.emptyArtist": "No products match this artist.",
   "productForm.artists": "Artists",
   "productForm.variousArtists": "Various Artists / Compilation",
   "productForm.artistsOnRelease": "Artists on this release",
