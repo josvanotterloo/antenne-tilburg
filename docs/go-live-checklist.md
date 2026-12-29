@@ -41,6 +41,44 @@ numbering in `docs/qa/` (see `go-live-persistence-note.md`, now outdated).
       every real admin session cookie carry that prefix for no reason.
 - [ ] Deploy, migrate, seed — with real admin passwords.
 - [ ] Verify the Cloudflare → Caddy → app chain.
+- [ ] **Admin login over HTTPS behind Caddy/Cloudflare.** Nothing below was
+      checkable from a laptop — see the next point.
+      1. `NEXTAUTH_URL` (or `AUTH_URL`) must be set to the real public
+         `https://antenne-tilburg.nl` address in the production env, not left
+         unset and not `http://`. Confirmed empirically (see `tasks/lessons.md`,
+         2026-12-29e) that NextAuth decides the `__Secure-` cookie prefix from
+         this variable's protocol alone — never from the actual incoming
+         request's protocol — and `lib/auth.config.ts`'s `isSecureSessionCookie()`
+         reads the same variable the same way, so the two agree as long as
+         this is set correctly. Unset or `http://` here means every admin
+         session cookie comes back unprefixed even though the site is on
+         HTTPS — `proxy.ts`'s `getToken()` would then look for the
+         `__Secure-` name NextAuth never wrote, and every login fails closed.
+      2. `trustHost: true` is already set in `lib/auth.config.ts` (shared by
+         both the Node and Edge configs) — this is NextAuth v5's config-level
+         equivalent of the `AUTH_TRUST_HOST` env var, so no extra env var is
+         needed for this. It governs whether NextAuth trusts the proxy's
+         forwarded host/proto headers for its own URL construction (sign-in
+         redirects, callback validation) — a separate concern from point 1's
+         cookie-naming, which is driven by `NEXTAUTH_URL`/`AUTH_URL` alone and
+         doesn't depend on `trustHost` at all (verified directly: a request
+         whose own URL was `http://` still got secure cookies once
+         `NEXTAUTH_URL` was `https://`).
+      3. Caddy must forward `X-Forwarded-Host` and `X-Forwarded-Proto` (or
+         Caddy's `reverse_proxy` default headers, which already include
+         these) so the app sees the real original host/scheme the request
+         came in on. No Caddyfile exists in this repo yet — confirm this when
+         it's written, don't assume the default is enough without checking.
+      4. **Rehearsal, before the DNS switch:** on the VPS, over HTTPS on the
+         real domain or a staging subdomain, log in to `/admin`, reload the
+         page, open a second tab to an admin page, and in the browser's
+         DevTools → Application → Cookies, confirm the session cookie is
+         named `__Secure-authjs.session-token` (not the plain
+         `authjs.session-token`) and that the session survives the reload
+         and the second tab. **This is the one login check development
+         cannot cover** — no test run on a laptop talks to Caddy or
+         Cloudflare, so it has only ever been verified on `http://localhost`
+         against the plain, unprefixed cookie name.
 
 ## Data
 - [ ] `db:seed` must have run on the fresh production database before
