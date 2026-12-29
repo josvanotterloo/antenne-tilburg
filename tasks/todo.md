@@ -395,6 +395,13 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       `contents` field (no schema/form change) — the page's query
       matches via the real `ProductArtist` link OR a whole-entry match
       against `contents`. `docs/features/admin-artist-page.md`.
+- [x] Remove Slug/SEO title/SEO description from the blog post admin form
+      (2026-12-29) — data stays in the database, no schema change;
+      `PostInput.slug`/`seoTitle`/`seoDescription` became optional so an
+      absent key means "leave as is" on PATCH, same rule as
+      `lib/supplier-input.ts`'s `contact`. POST now resolves a title
+      collision itself (`-2`, `-3`, ...) since the admin can no longer
+      work around one by hand. `docs/features/admin-blog-posts.md`.
 
 ### Auth hardening
 - [ ] Change seeded placeholder passwords (`changeme123` in `prisma/seed.ts`);
@@ -411,7 +418,10 @@ adjusted/holiday opening-hours overrides are deferred (noted in Active).
       products use description; home + static pages have metadata) —
       `docs/features/seo-sitemap.md`. PageSeo-table overrides still pending (below).
 - [ ] Admin editor for per-page/product/post SEO metadata (PageSeo + entity seo fields),
-      and wire PageSeo fallbacks into the static pages' metadata
+      and wire PageSeo fallbacks into the static pages' metadata. Note:
+      post seoTitle/seoDescription lost their form fields on 2026-12-29
+      (data stays, see Code quality above) — if this item ever ships a
+      post editor, it starts from no UI, not from restoring one.
 
 ### Social cross-posting (later phase — see plan §Social cross-posting)
 - [ ] Meta Graph API publish hook on post publish (Facebook Page + Instagram)
