@@ -511,10 +511,16 @@ export async function resolveContentsArtistLinks(
   entries: string[],
 ): Promise<Map<string, { id: string; name: string }>> {
   if (entries.length === 0) return new Map();
+  // DISTINCT ON + a deterministic tiebreaker (lowest id): Artist.name is
+  // only unique case-sensitively, so two rows could in principle
+  // normalize to the same entry (e.g. differing only by case or a
+  // trailing period) — without this, which one an entry resolves to
+  // would depend on arbitrary row order rather than being deterministic.
   const rows = await db.$queryRaw<{ entry: string; id: string; name: string }[]>(Prisma.sql`
-    SELECT e.entry, a.id, a.name
+    SELECT DISTINCT ON (e.entry) e.entry, a.id, a.name
     FROM unnest(${entries}::text[]) AS e(entry)
     JOIN "Artist" a ON ${normalizedNameSql(Prisma.sql`a.name`)} = ${normalizedNameSql(Prisma.sql`e.entry`)}
+    ORDER BY e.entry, a.id
   `);
   return new Map(rows.map((r) => [r.entry, { id: r.id, name: r.name }]));
 }

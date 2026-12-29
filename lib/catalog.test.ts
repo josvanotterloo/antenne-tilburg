@@ -622,6 +622,14 @@ describe("resolveContentsArtistLinks", () => {
 
     expect(result.get("V.U.L.V.A.")).toEqual({ id: "artist-vulva", name: "V.U.L.V.A." });
   });
+
+  it("resolves deterministically (lowest id) when two artists could normalize to the same entry", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
+    await resolveContentsArtistLinks(["TERO."]);
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as { text: string };
+    expect(arg.text).toContain("DISTINCT ON (e.entry)");
+    expect(arg.text).toContain("ORDER BY e.entry, a.id");
+  });
 });
 
 describe("resolveContentsArtistLinksForProducts", () => {

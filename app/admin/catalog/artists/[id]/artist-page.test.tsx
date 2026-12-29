@@ -126,6 +126,30 @@ describe("/admin/catalog/artists/[id]", () => {
     );
   });
 
+  it("chains the ?from= state through a co-artist link rendered on this same page, instead of dropping it", async () => {
+    vi.mocked(getArtistCatalogPage).mockResolvedValue({
+      products: [
+        {
+          ...PRODUCT,
+          productArtists: [
+            { position: 0, artistId: "a1", artist: { id: "a1", name: "Jeff Mills" } },
+            { position: 1, artistId: "a2", artist: { id: "a2", name: "Surgeon" } },
+          ],
+        },
+      ] as never,
+      total: 1,
+      page: 1,
+      pageCount: 1,
+    });
+
+    render(await call("a1", { from: "/admin/catalog?q=techno" }));
+
+    expect(screen.getByRole("link", { name: "Surgeon" })).toHaveAttribute(
+      "href",
+      "/admin/catalog/artists/a2?from=%2Fadmin%2Fcatalog%2Fartists%2Fa1%3Ffrom%3D%252Fadmin%252Fcatalog%253Fq%253Dtechno",
+    );
+  });
+
   it("shows an artist-specific empty state when the artist has no products", async () => {
     vi.mocked(getArtistCatalogPage).mockResolvedValue({
       products: [],

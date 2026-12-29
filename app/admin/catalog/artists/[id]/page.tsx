@@ -94,6 +94,7 @@ export default async function ArtistCatalogPage({
         contentsLinks={contentsLinks}
         emptyMessage={t("products.emptyArtist", locale)}
         hrefForPage={(n) => artistCatalogHref(artist.id, n, instock, from)}
+        from={artistCatalogHref(artist.id, result.page, instock, from)}
       />
     </div>
   );
