@@ -22,6 +22,10 @@ import {
   searchProductIds,
   SEARCH_IDS_CAP,
   getCatalogPage,
+  getArtistCatalogPage,
+  splitContentsEntries,
+  resolveContentsArtistLinks,
+  resolveContentsArtistLinksForProducts,
   getLatestProducts,
   isJustIn,
   catalogPageNumbers,
@@ -487,6 +491,164 @@ describe("getCatalogPage", () => {
       ).where;
       expect(where.id).toEqual({ in: ["p1"] });
     });
+  });
+});
+
+describe("getArtistCatalogPage", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("combines the real join-table link with a contents-text match, counts and pages via SQL, then hydrates only the bounded page of ids", async () => {
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce([{ total: 2 }] as never)
+      .mockResolvedValueOnce([{ id: "p1" }, { id: "p2" }] as never);
+    vi.mocked(db.product.findMany).mockResolvedValue([{ id: "p1" }, { id: "p2" }] as never);
+
+    const res = await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+
+    expect(db.$queryRaw).toHaveBeenCalledTimes(2);
+    const countArg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+      text: string;
+      values: unknown[];
+    };
+    expect(countArg.text).toContain('"ProductArtist"');
+    expect(countArg.text).toContain("unnest(string_to_array");
+    expect(countArg.values).toContain("artist-1");
+    expect(countArg.values).toContain("JEFF MILLS");
+
+    const idPageArg = vi.mocked(db.$queryRaw).mock.calls[1][0] as unknown as { text: string };
+    expect(idPageArg.text.toUpperCase()).toContain("LIMIT");
+    expect(idPageArg.text.toUpperCase()).toContain("OFFSET");
+
+    expect(res.total).toBe(2);
+    expect(res.products).toHaveLength(2);
+  });
+
+  it("adds the in-stock filter to both SQL queries only when onlyInStock is set", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValue([] as never);
+
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", { onlyInStock: true });
+    let [countArg, idArg] = vi.mocked(db.$queryRaw).mock.calls.map(
+      (c) => c[0] as unknown as { text: string },
+    );
+    expect(countArg.text).toContain('"inStock"');
+    expect(idArg.text).toContain('"inStock"');
+
+    vi.clearAllMocks();
+    vi.mocked(db.$queryRaw).mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValue([] as never);
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+    [countArg, idArg] = vi.mocked(db.$queryRaw).mock.calls.map(
+      (c) => c[0] as unknown as { text: string },
+    );
+    expect(countArg.text).not.toContain('"inStock"');
+    expect(idArg.text).not.toContain('"inStock"');
+  });
+
+  it("skips the hydrating findMany call when no ids match", async () => {
+    vi.mocked(db.$queryRaw)
+      .mockResolvedValueOnce([{ total: 0 }] as never)
+      .mockResolvedValueOnce([] as never);
+
+    const res = await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+
+    expect(db.product.findMany).not.toHaveBeenCalled();
+    expect(res.total).toBe(0);
+    expect(res.products).toEqual([]);
+  });
+
+  it("compares the contents entry with exact equality, never ILIKE/LIKE — whole-entry match only", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValue([] as never);
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+    const idArg = vi.mocked(db.$queryRaw).mock.calls[1][0] as unknown as { text: string };
+    expect(idArg.text.toUpperCase()).not.toContain("ILIKE");
+    expect(idArg.text.toUpperCase()).not.toContain(" LIKE ");
+  });
+
+  it("strips exactly one trailing period via an escaped regex, not an unescaped one that would eat the last character of any name (regression)", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValueOnce([{ total: 0 }] as never).mockResolvedValue([] as never);
+    await getArtistCatalogPage("artist-1", "JEFF MILLS", {});
+    const idArg = vi.mocked(db.$queryRaw).mock.calls[1][0] as unknown as { text: string };
+    // A literal backslash-dot-dollar: in Postgres regex this matches "a
+    // trailing period", not "any trailing character" — an unescaped '.$'
+    // would silently truncate the last real letter of every name instead.
+    expect(idArg.text).toContain("\\.$");
+  });
+});
+
+describe("splitContentsEntries", () => {
+  it("splits on commas, trims whitespace, and drops blank entries", () => {
+    expect(splitContentsEntries("Surgeon, Regis,  Author, The Envoy,")).toEqual([
+      "Surgeon",
+      "Regis",
+      "Author",
+      "The Envoy",
+    ]);
+  });
+
+  it("does not split a single entry that itself contains & or VS", () => {
+    expect(splitContentsEntries("DJ OPTIV & RYME TYME, JEFF MILLS.")).toEqual([
+      "DJ OPTIV & RYME TYME",
+      "JEFF MILLS.",
+    ]);
+  });
+});
+
+describe("resolveContentsArtistLinks", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns an empty map without querying when there are no entries", async () => {
+    const result = await resolveContentsArtistLinks([]);
+    expect(result).toEqual(new Map());
+    expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("matches an entry carrying a trailing period to an artist whose stored name has none (the TERO. case)", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([
+      { entry: "TERO.", id: "artist-tero", name: "TERO" },
+    ] as never);
+
+    const result = await resolveContentsArtistLinks(["TERO."]);
+
+    expect(result.get("TERO.")).toEqual({ id: "artist-tero", name: "TERO" });
+    const arg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as { text: string };
+    expect(arg.text).toContain("\\.$");
+  });
+
+  it("matches an entry to an artist whose name itself contains internal periods (V.U.L.V.A.)", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([
+      { entry: "V.U.L.V.A.", id: "artist-vulva", name: "V.U.L.V.A." },
+    ] as never);
+
+    const result = await resolveContentsArtistLinks(["V.U.L.V.A."]);
+
+    expect(result.get("V.U.L.V.A.")).toEqual({ id: "artist-vulva", name: "V.U.L.V.A." });
+  });
+});
+
+describe("resolveContentsArtistLinksForProducts", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("collects distinct contents entries from only the given Various-Artists products", async () => {
+    vi.mocked(db.$queryRaw).mockResolvedValue([] as never);
+
+    await resolveContentsArtistLinksForProducts([
+      { isVariousArtists: true, contents: "Surgeon, Jeff Mills." },
+      { isVariousArtists: true, contents: "Surgeon, Regis." },
+      { isVariousArtists: false, contents: null },
+    ]);
+
+    const entriesArg = vi.mocked(db.$queryRaw).mock.calls[0][0] as unknown as {
+      values: unknown[];
+    };
+    const entries = entriesArg.values.flat() as string[];
+    expect(entries).toContain("Surgeon");
+    expect(entries).toContain("Jeff Mills.");
+    expect(entries).toContain("Regis.");
+    expect(entries.filter((e) => e === "Surgeon")).toHaveLength(1);
+  });
+
+  it("skips products with no contents and queries nothing when none have any", async () => {
+    await resolveContentsArtistLinksForProducts([{ isVariousArtists: false, contents: null }]);
+    expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 });
 

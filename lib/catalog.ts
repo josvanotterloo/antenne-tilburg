@@ -404,6 +404,136 @@ export async function getCatalogPage(
   };
 }
 
+// Normalizes a name for comparison: lowercase, with at most one trailing
+// period stripped. Shared, as a single Prisma.sql fragment, by both
+// getArtistCatalogPage's match predicate and resolveContentsArtistLinks'
+// lookup below — they must treat a trailing period identically (an
+// admin's list-ending punctuation on `contents`, or a name that
+// genuinely ends in one, e.g. "V.U.L.V.A.") or a product could match the
+// artist-page query but fail to render as a link on the catalog list, or
+// the reverse.
+function normalizedNameSql(expr: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`lower(regexp_replace(${expr}, '\\.$', ''))`;
+}
+
+// A Various-Artists product's `contents` field is the only place a
+// compilation's real contributors are recorded (see
+// docs/features/various-artists-compilations.md) — split on commas,
+// each trimmed entry compared via normalizedNameSql against the given
+// artist's name. Exact equality after splitting, never ILIKE, so a name
+// containing %, _ or other pattern-special characters can never act as a
+// wildcard. A collaboration entry ("DJ OPTIV & RYME TYME") is never
+// split further: it matches only an artist whose name is that exact
+// entry.
+function contentsMatchesArtistSql(artistName: string): Prisma.Sql {
+  return Prisma.sql`(
+    p."isVariousArtists" = true
+    AND EXISTS (
+      SELECT 1 FROM unnest(string_to_array(p.contents, ',')) AS raw_entry
+      WHERE ${normalizedNameSql(Prisma.sql`trim(raw_entry)`)} = ${normalizedNameSql(Prisma.sql`${artistName}`)}
+    )
+  )`;
+}
+
+export interface ArtistCatalogQuery {
+  onlyInStock?: boolean;
+  order?: string;
+  page?: string | number;
+}
+
+// One artist's admin catalog page: products linked via the real
+// ProductArtist join table, OR'd with Various-Artists products whose
+// free-text `contents` names this artist as a contributor (see
+// contentsMatchesArtistSql) — no schema change, no backfill, no form
+// change. A single OR'd EXISTS rather than a UNION of two queries: both
+// shapes measured well under 100ms at 8,200 seeded Various-Artists rows
+// (scripts/verify-artist-page-scale.ts), and this one composes more
+// simply with the existing count/pagination/in-stock pattern, mirroring
+// getCatalogPageBySearch above. Revisit only if real usage shows it's
+// actually slow.
+export async function getArtistCatalogPage(
+  artistId: string,
+  artistName: string,
+  query: ArtistCatalogQuery,
+): Promise<CatalogResult> {
+  const matchClause = Prisma.sql`(
+    EXISTS (SELECT 1 FROM "ProductArtist" pa WHERE pa."productId" = p.id AND pa."artistId" = ${artistId})
+    OR ${contentsMatchesArtistSql(artistName)}
+  )`;
+  const stockClause = query.onlyInStock ? Prisma.sql`AND p."inStock" = true` : Prisma.empty;
+  const dir = query.order === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+  const skip = pageToSkip(query.page);
+
+  const [{ total }] = await db.$queryRaw<{ total: number }[]>(
+    Prisma.sql`SELECT count(*)::int AS total FROM "Product" p WHERE ${matchClause} ${stockClause}`,
+  );
+
+  const idRows = await db.$queryRaw<{ id: string }[]>(
+    Prisma.sql`
+      SELECT p.id FROM "Product" p
+      WHERE ${matchClause} ${stockClause}
+      ORDER BY p."createdAt" ${dir}
+      LIMIT ${PAGE_SIZE} OFFSET ${skip}
+    `,
+  );
+  const pageIds = idRows.map((r) => r.id);
+
+  const products = pageIds.length
+    ? await db.product.findMany({
+        where: { id: { in: pageIds } },
+        orderBy: { createdAt: query.order === "asc" ? "asc" : "desc" },
+        include: CATALOG_INCLUDE,
+      })
+    : [];
+
+  return { products, total, page: parsePage(query.page), pageCount: pageCount(total) };
+}
+
+// Splits a Various-Artists product's `contents` field into individual
+// contributor entries: comma-separated, trimmed, blanks dropped. Used by
+// resolveContentsArtistLinksForProducts and by the catalog-list renderer
+// to know which entries to show per product.
+export function splitContentsEntries(contents: string): string[] {
+  return contents
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+// Resolves a page's worth of `contents` entries to existing Artist rows,
+// using the exact same normalization (normalizedNameSql) as
+// getArtistCatalogPage's match predicate — not a plain `name in [...]` on
+// the raw strings, which would miss "TERO." against an Artist named
+// "TERO", or an artist whose own name carries internal periods. Bounded
+// to the distinct entries actually passed in — never a query over the
+// whole catalog.
+export async function resolveContentsArtistLinks(
+  entries: string[],
+): Promise<Map<string, { id: string; name: string }>> {
+  if (entries.length === 0) return new Map();
+  const rows = await db.$queryRaw<{ entry: string; id: string; name: string }[]>(Prisma.sql`
+    SELECT e.entry, a.id, a.name
+    FROM unnest(${entries}::text[]) AS e(entry)
+    JOIN "Artist" a ON ${normalizedNameSql(Prisma.sql`a.name`)} = ${normalizedNameSql(Prisma.sql`e.entry`)}
+  `);
+  return new Map(rows.map((r) => [r.entry, { id: r.id, name: r.name }]));
+}
+
+// Convenience wrapper: collects the distinct contents entries across just
+// the given (already page-bounded) products' Various-Artists rows, then
+// resolves them in one call — rendering a page of up to PAGE_SIZE rows
+// never needs more than one extra query, regardless of catalog size.
+export async function resolveContentsArtistLinksForProducts(
+  products: { isVariousArtists: boolean; contents: string | null }[],
+): Promise<Map<string, { id: string; name: string }>> {
+  const entries = new Set<string>();
+  for (const p of products) {
+    if (!p.isVariousArtists || !p.contents) continue;
+    for (const entry of splitContentsEntries(p.contents)) entries.add(entry);
+  }
+  return resolveContentsArtistLinks([...entries]);
+}
+
 // The N most recent arrivals — in-stock only when onlyInStock is set,
 // newest-first by default or sorted by sort/order when given (see
 // buildCatalogOrderBy). Powers the home "Just In" section, the RSS feed,
