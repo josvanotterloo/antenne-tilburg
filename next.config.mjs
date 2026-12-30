@@ -1,4 +1,4 @@
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // Content-Security-Policy notes (OWASP audit finding #1):
 // - script-src needs 'unsafe-inline' for Next's inline bootstrap scripts (no
