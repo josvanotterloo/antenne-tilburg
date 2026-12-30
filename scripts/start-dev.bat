@@ -32,7 +32,7 @@ echo   Klaar? Sluit dit venster om de server te stoppen.
 echo.
 
 rem Open de browser pas na ~8 seconden, terwijl de server opstart.
-start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep 8; Start-Process 'http://localhost:3000'"
+start "" powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep 8; Start-Process 'http://localhost:3000'; Start-Process 'http://localhost:3000/admin'"
 
 call npm run dev
 goto end
