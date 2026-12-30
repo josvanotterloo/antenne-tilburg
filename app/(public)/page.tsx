@@ -57,10 +57,11 @@ export default async function HomePage() {
               className="block h-auto w-full"
             />
           </div>
+          {/* Visually hidden, not display:none — the page still needs exactly
+              one h1 for SEO and screen readers. The banner image above is the
+              only visible brand text now, so its alt text carries that job. */}
+          <h1 className="sr-only">Antenne Recordshop</h1>
           <div className="space-y-4">
-            <h1 className="text-balance text-4xl font-bold leading-[0.95] tracking-tight text-ink sm:text-5xl">
-              Antenne Recordshop
-            </h1>
             <p className="font-mono text-xs uppercase tracking-[0.08em] text-signal">
               Electronic music · vinyl &amp; tape · Tilburg
             </p>
