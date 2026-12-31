@@ -15,10 +15,19 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await ctx.params;
-  const parsed = parseLabelInput(await req.json().catch(() => null));
+  const rawBody = await req.json().catch(() => null);
+  const parsed = parseLabelInput(rawBody);
   if (!parsed.ok) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
+  // Absent-key rule: the Label form no longer has a supplier field, so most
+  // PATCH requests omit supplierId entirely now — that must leave the
+  // existing value unchanged, not clear it. parseLabelInput normalizes a
+  // missing key the same as a blank one (both become null, which is the
+  // behavior POST/create wants), so the key's presence has to be checked on
+  // the raw body before that normalization, not on parsed.data itself.
+  const hasSupplierId =
+    rawBody !== null && typeof rawBody === "object" && "supplierId" in rawBody;
   const normalizedName = normalizeReferenceName(parsed.data.name);
   // A rename that doesn't actually change the normalized name (e.g. editing
   // only the supplier) must never be blocked by another label's legacy
@@ -41,7 +50,7 @@ export async function PATCH(req: Request, ctx: RouteContext) {
       data: {
         name: parsed.data.name,
         normalizedName,
-        supplierId: parsed.data.supplierId,
+        ...(hasSupplierId ? { supplierId: parsed.data.supplierId } : {}),
       },
       include: { supplier: true },
     });

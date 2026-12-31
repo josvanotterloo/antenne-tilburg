@@ -66,6 +66,35 @@ describe("PATCH /api/admin/labels/[id]", () => {
     });
   });
 
+  it("leaves supplierId untouched when the request body omits it (absent-key rule)", async () => {
+    label.update.mockResolvedValue({
+      id: "l1",
+      name: "Warp Records",
+      supplier: { id: "s1", name: "Beta" },
+    });
+    const res = await PATCH(patchReq({ name: "Warp Records" }), ctx("l1"));
+    expect(res.status).toBe(200);
+    expect(label.update).toHaveBeenCalledWith({
+      where: { id: "l1" },
+      data: { name: "Warp Records", normalizedName: "warp records" },
+      include: { supplier: true },
+    });
+  });
+
+  it("clears supplierId when the request body explicitly sends it as null", async () => {
+    label.update.mockResolvedValue({ id: "l1", name: "Warp Records", supplier: null });
+    const res = await PATCH(
+      patchReq({ name: "Warp Records", supplierId: null }),
+      ctx("l1"),
+    );
+    expect(res.status).toBe(200);
+    expect(label.update).toHaveBeenCalledWith({
+      where: { id: "l1" },
+      data: { name: "Warp Records", normalizedName: "warp records", supplierId: null },
+      include: { supplier: true },
+    });
+  });
+
   it("404s an unknown label", async () => {
     label.update.mockRejectedValue({ code: "P2025" });
     const res = await PATCH(patchReq({ name: "X" }), ctx("missing"));

@@ -46,7 +46,6 @@ export default async function LabelsPage() {
       endpoint="/api/admin/labels"
       initialItems={toLabelItems(labels)}
       initialTotal={total}
-      supplierEndpoint="/api/admin/suppliers"
       productLinkParam="labelId"
       locale={locale}
     />

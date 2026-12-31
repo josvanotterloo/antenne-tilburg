@@ -8,7 +8,6 @@ import { apiSend } from "@/lib/api-client";
 import { useAsyncAction } from "@/lib/use-async-action";
 import { SEARCH_RESULT_CAP } from "@/lib/reference-items";
 import { t, tCount } from "@/lib/i18n/t";
-import { Combobox, type ComboboxOption } from "@/components/ui/Combobox";
 import { useCaretPreservingUppercase } from "@/components/ui/use-caret-preserving-uppercase";
 import { forceCapitals } from "@/lib/force-capitals";
 import { RowActionSlots } from "@/components/admin/RowActionSlots";
@@ -17,18 +16,14 @@ export interface ReferenceItem {
   id: string;
   name: string;
   productCount: number;
+  // Labels still carry a supplierId/supplierName in the API (used to
+  // prefill a new product's own supplier — see ProductForm.tsx's label
+  // onChange) — this list just no longer has a field to edit it.
   supplierId?: string | null;
   supplierName?: string | null;
 }
 
 const SEARCH_DEBOUNCE_MS = 200;
-// Both supplier pickers below (new-row create, edit-row) list active
-// suppliers only for new choices — an already-linked inactive supplier is
-// never fetched through this endpoint, only set directly from the item's
-// own data (see startEdit), so it still shows and saves unchanged. A
-// module-level constant, not an inline literal, so its reference stays
-// stable across renders. See docs/features/supplier-active-status.md.
-const SUPPLIER_EXTRA_PARAMS = { activeOnly: "1" };
 
 export function ReferenceSection({
   title,
@@ -37,7 +32,6 @@ export function ReferenceSection({
   endpoint,
   initialItems,
   initialTotal,
-  supplierEndpoint,
   productLinkParam,
   uppercaseName,
   locale,
@@ -54,7 +48,6 @@ export function ReferenceSection({
   endpoint: string;
   initialItems: ReferenceItem[];
   initialTotal: number;
-  supplierEndpoint?: string;
   // Query param this entity's product count links to on /admin/catalog
   // (lib/catalog.ts's CatalogFilters already supports all four).
   productLinkParam?: "artistId" | "genreId" | "labelId" | "productTypeId";
@@ -82,8 +75,6 @@ export function ReferenceSection({
     useCaretPreservingUppercase<HTMLInputElement>(setNewName);
   const { onChange: handleEditNameChange } =
     useCaretPreservingUppercase<HTMLInputElement>(setEditName);
-  const [newSupplier, setNewSupplier] = useState<ComboboxOption | null>(null);
-  const [editSupplier, setEditSupplier] = useState<ComboboxOption | null>(null);
 
   const isFirstRender = useRef(true);
   const searchSeq = useRef(0);
@@ -132,9 +123,7 @@ export function ReferenceSection({
       }>(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          supplierEndpoint ? { name, supplierId: newSupplier?.id ?? null } : { name },
-        ),
+        body: JSON.stringify({ name }),
       });
       setTotalCount((n) => n + 1);
       // Only shown if it matches what's currently on screen — otherwise it
@@ -152,19 +141,12 @@ export function ReferenceSection({
       searchSeq.current++;
       if (matchesQuery) {
         setItems((prev) =>
-          [
-            ...prev,
-            {
-              ...created,
-              productCount: 0,
-              supplierId: created.supplierId ?? null,
-              supplierName: created.supplierName ?? null,
-            },
-          ].sort((a, b) => a.name.localeCompare(b.name)),
+          [...prev, { ...created, productCount: 0 }].sort((a, b) =>
+            a.name.localeCompare(b.name),
+          ),
         );
       }
       setNewName("");
-      setNewSupplier(null);
       const candidateList = created.candidates?.length
         ? created.candidates
             .map((c) => `${c.name} (${c.productCount} products)`)
@@ -197,9 +179,7 @@ export function ReferenceSection({
       await apiSend(`${endpoint}/${id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          supplierEndpoint ? { name, supplierId: editSupplier?.id ?? null } : { name },
-        ),
+        body: JSON.stringify({ name }),
       });
       // Stays visible even if the rename no longer matches the active
       // search query — an admin editing an item shouldn't see it vanish
@@ -209,16 +189,7 @@ export function ReferenceSection({
       searchSeq.current++;
       setItems((prev) =>
         prev
-          .map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  name,
-                  supplierId: editSupplier?.id ?? null,
-                  supplierName: editSupplier?.name ?? null,
-                }
-              : item,
-          )
+          .map((item) => (item.id === id ? { ...item, name } : item))
           .sort((a, b) => a.name.localeCompare(b.name)),
       );
       setEditingId(null);
@@ -240,18 +211,10 @@ export function ReferenceSection({
   function startEdit(item: ReferenceItem) {
     setEditingId(item.id);
     setEditName(item.name);
-    setEditSupplier(
-      item.supplierId ? { id: item.supplierId, name: item.supplierName ?? "" } : null,
-    );
   }
 
   const label = title.toLowerCase();
   const countLabel = totalCount === 1 ? countSingular : label;
-
-  const supplierFieldLabel = t("suppliers.supplierLabel", locale);
-  const supplierComboboxLabels = {
-    placeholder: `${t("combobox.select", locale)} ${supplierFieldLabel.toLowerCase()}`,
-  };
 
   return (
     <div className="space-y-6">
@@ -291,17 +254,6 @@ export function ReferenceSection({
           >
             {t("common.add", locale)}
           </button>
-          {supplierEndpoint && (
-            <Combobox
-              label={supplierFieldLabel}
-              endpoint={supplierEndpoint}
-              extraParams={SUPPLIER_EXTRA_PARAMS}
-              value={newSupplier}
-              onChange={setNewSupplier}
-              allowCreate={false}
-              labels={supplierComboboxLabels}
-            />
-          )}
         </form>
       </div>
 
@@ -354,17 +306,6 @@ export function ReferenceSection({
                       aria-label={`${t("common.edit", locale)} ${item.name}`}
                       className="flex-1 rounded border border-admin-hairline px-2 py-1"
                     />
-                    {supplierEndpoint && (
-                      <Combobox
-                        label={supplierFieldLabel}
-                        endpoint={supplierEndpoint}
-                        extraParams={SUPPLIER_EXTRA_PARAMS}
-                        value={editSupplier}
-                        onChange={setEditSupplier}
-                        allowCreate={false}
-                        labels={supplierComboboxLabels}
-                      />
-                    )}
                     <button
                       type="button"
                       onClick={() => handleSaveEdit(item.id)}
@@ -382,14 +323,7 @@ export function ReferenceSection({
                   </>
                 ) : (
                   <>
-                    <span className="flex-1">
-                      {item.name}
-                      {supplierEndpoint && (
-                        <span className="ml-2 text-xs text-admin-ink-muted">
-                          {item.supplierName ?? t("reference.noSupplier", locale)}
-                        </span>
-                      )}
-                    </span>
+                    <span className="flex-1">{item.name}</span>
                     <RowActionSlots
                       edit={
                         <button
